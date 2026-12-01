@@ -22,6 +22,13 @@ The full 3D pipeline as Agent Skills: modeling, UVs, texturing, baking, rigging,
 /plugin install blender-agent-skills@blender-agent-skills
 ```
 
+**Codex**
+
+```bash
+codex plugin marketplace add EL4CTEO/blender-skills
+codex plugin add blender-agent-skills@blender-agent-skills
+```
+
 **Any agent**
 ```bash
 git clone https://github.com/EL4CTEO/blender-skills
