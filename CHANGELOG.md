@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.5] - 2026-12-01
+- Codex: installable via marketplace (#21, thanks @GamerDubz).
+- `run_in_blender`: undoes Git Bash path rewriting; `MSYS_NO_PATHCONV` and `cygpath` no longer needed (#20, thanks @sabotdrill).
+
 ## [1.3.4] - 2026-11-27
 - `review_shots`: no longer crashes on Blender 4.2 with `'ImageFormatSettings' object has no attribute 'media_type'` (#16, thanks @1915rising).
 
