@@ -42,3 +42,24 @@ def test_snippet_docs_across_skills():
             _run_md_blocks(md)
     fresh()
     assert bpy.data.filepath == ""
+
+
+def test_run_in_blender_undoes_git_bash_paths():
+    """Under Git Bash (MSYSTEM set), MSYS turns `//out.png` into `/out.png`; the runner restores it."""
+    rib = skill_module("blender-core", "run_in_blender")
+    old = os.environ.get("MSYSTEM")
+    try:
+        os.environ["MSYSTEM"] = "MINGW64"
+        assert rib.unmangle("/out.png") == "//out.png"
+        assert rib.unmangle("/a") == "//a"
+        assert rib.unmangle("//renders/x.png") == "//renders/x.png"
+        assert rib.unmangle("/c/Users/me/x.blend") == "C:/Users/me/x.blend"
+        assert rib.unmangle("C:/Users/me/x.blend") == "C:/Users/me/x.blend"
+        assert rib.unmangle("--objects") == "--objects"
+        os.environ.pop("MSYSTEM")
+        assert rib.unmangle("/out.png") == "/out.png"  # macOS/Linux absolute paths are left alone
+    finally:
+        if old is None:
+            os.environ.pop("MSYSTEM", None)
+        else:
+            os.environ["MSYSTEM"] = old

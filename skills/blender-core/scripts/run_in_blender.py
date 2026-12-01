@@ -45,12 +45,33 @@ def find_blender():
     return max(found, key=_ver) if found else None
 
 
+def unmangle(arg):
+    """Undo Git Bash (MSYS) path rewriting, so no MSYS_NO_PATHCONV prefix is needed.
+
+    MSYS turns a one-part blend-relative path `//out.png` into `/out.png`; every real
+    Unix-style absolute path is already rewritten to `C:/...`, so a leftover `/name` can
+    only have been `//name`. With MSYS_NO_PATHCONV=1 set anyway,
+    `/c/Users/...` arrives untouched, so it becomes `C:/Users/...`.
+    """
+    if not os.environ.get("MSYSTEM") or not isinstance(arg, str):
+        return arg
+    m = re.match(r"^/([A-Za-z])/(.*)$", arg)
+    if m:
+        return f"{m.group(1).upper()}:/{m.group(2)}"
+    if re.match(r"^/[^/]", arg):
+        return "/" + arg
+    return arg
+
+
 def main():
     a = sys.argv[1:]
     rest = []
     if "--" in a:
         i = a.index("--")
         a, rest = a[:i], a[i + 1:]
+    expr = a[a.index("--expr") + 1] if "--expr" in a and a.index("--expr") + 1 < len(a) else None
+    a = [x if x is expr else unmangle(x) for x in a]
+    rest = [unmangle(x) for x in rest]
     exe = find_blender()
     if not exe:
         print(json.dumps({"ok": False, "error": "Blender not found; set BLENDER_EXE"}))
