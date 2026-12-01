@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.4.0] - 2026-12-01
+- npm: `npx @el4cteo/blender-skills` installs the skills for Claude Code, Codex, OpenCode, Gemini CLI, Copilot and Cursor (`--agent`, `--project`, `--skills`, `uninstall`, `list`).
+
 ## [1.3.5] - 2026-12-01
 - Codex: installable via marketplace (#21, thanks @GamerDubz).
 - `run_in_blender`: undoes Git Bash path rewriting; `MSYS_NO_PATHCONV` and `cygpath` no longer needed (#20, thanks @sabotdrill).

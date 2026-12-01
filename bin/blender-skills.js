@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// Installs the Blender agent skills into your AI agent's skills folder.
+//   npx @el4cteo/blender-skills [install|uninstall|list] [--agent claude|agents|codex|opencode|gemini|copilot|cursor|all]...
+//                               [--project DIR] [--skills a,b]
+// Defaults: install, --agent claude --agent agents, user scope. "agents" = ~/.agents/skills, read by
+// Codex, OpenCode, Gemini CLI, GitHub Copilot and Cursor.
+"use strict";
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const ROOT = path.resolve(__dirname, "..");
+const SKILLS = path.join(ROOT, "skills");
+const ALL = ["claude", "agents", "opencode", "gemini", "copilot", "cursor"];
+
+const HELP = `blender-skills: install the Blender agent skills
+
+Usage:
+  npx @el4cteo/blender-skills [install|uninstall|list] [options]
+
+Options:
+  --agent <name>   claude, agents, codex, opencode, gemini, copilot, cursor or all (repeatable, or a,b)
+                   default: claude and agents ("agents" is read by Codex, OpenCode, Gemini CLI, Copilot, Cursor)
+  --project <dir>  install into that project instead of your home folder
+  --skills <a,b>   only these skills (default: all)
+  -h, --help       this message
+  -v, --version    the version`;
+
+function targetDir(agent, project) {
+  const home = os.homedir();
+  const user = {
+    claude: [home, ".claude", "skills"],
+    agents: [home, ".agents", "skills"],
+    codex: [home, ".agents", "skills"],
+    opencode: [home, ".config", "opencode", "skills"],
+    gemini: [home, ".gemini", "skills"],
+    copilot: [home, ".copilot", "skills"],
+    cursor: [home, ".cursor", "skills"],
+  };
+  const proj = {
+    claude: [".claude", "skills"],
+    agents: [".agents", "skills"],
+    codex: [".agents", "skills"],
+    opencode: [".opencode", "skills"],
+    gemini: [".gemini", "skills"],
+    copilot: [".github", "skills"],
+    cursor: [".cursor", "skills"],
+  };
+  if (!user[agent]) throw new Error(`unknown agent "${agent}" (${[...ALL, "codex", "all"].join(", ")})`);
+  return project ? path.join(project, ...proj[agent]) : path.join(...user[agent]);
+}
+
+function parse(argv) {
+  const o = { cmd: "install", agents: [], project: "", skills: [] };
+  const need = (i, flag) => {
+    if (i + 1 >= argv.length || argv[i + 1].startsWith("-")) throw new Error(`${flag} needs a value`);
+    return argv[i + 1];
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (["install", "uninstall", "list"].includes(a) && i === 0) o.cmd = a;
+    else if (a === "--agent") o.agents.push(...need(i++, a).split(",").filter(Boolean));
+    else if (a === "--project") o.project = path.resolve(need(i++, a));
+    else if (a === "--skills") o.skills.push(...need(i++, a).split(",").filter(Boolean));
+    else if (a === "--uninstall") o.cmd = "uninstall";
+    else if (a === "-h" || a === "--help") o.cmd = "help";
+    else if (a === "-v" || a === "--version") o.cmd = "version";
+    else throw new Error(`unknown argument "${a}"`);
+  }
+  if (!o.agents.length) o.agents = ["claude", "agents"];
+  if (o.agents.includes("all")) o.agents = ALL;
+  return o;
+}
+
+function available() {
+  return fs
+    .readdirSync(SKILLS, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(SKILLS, d.name, "SKILL.md")))
+    .map((d) => d.name)
+    .sort();
+}
+
+function main(argv) {
+  const o = parse(argv);
+  if (o.cmd === "help") return console.log(HELP);
+  if (o.cmd === "version") return console.log(require("../package.json").version);
+  const skills = available();
+  if (o.cmd === "list") return console.log(skills.join("\n"));
+  for (const s of o.skills) if (!skills.includes(s)) throw new Error(`no skill "${s}"; run  blender-skills list`);
+  const chosen = o.skills.length ? skills.filter((s) => o.skills.includes(s)) : skills;
+  const seen = new Set();
+  for (const agent of o.agents) {
+    const dst = targetDir(agent, o.project);
+    if (seen.has(dst)) continue; // codex and agents share a folder
+    seen.add(dst);
+    if (o.cmd === "install") fs.mkdirSync(dst, { recursive: true });
+    for (const name of chosen) {
+      const to = path.join(dst, name);
+      fs.rmSync(to, { recursive: true, force: true });
+      if (o.cmd === "install") {
+        fs.cpSync(path.join(SKILLS, name), to, {
+          recursive: true,
+          filter: (src) => !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/.test(src),
+        });
+      }
+    }
+    console.log(`${o.cmd === "install" ? "installed" : "removed"} ${chosen.length} skills -> ${dst} (${agent})`);
+  }
+}
+
+try {
+  main(process.argv.slice(2));
+} catch (e) {
+  console.error(`blender-skills: ${e.message}`);
+  process.exit(1);
+}

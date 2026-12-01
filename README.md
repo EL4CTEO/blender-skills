@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/EL4CTEO/blender-skills/releases"><img src="https://img.shields.io/github/v/release/EL4CTEO/blender-skills" alt="release"></a>
   <a href="https://github.com/EL4CTEO/blender-skills/actions/workflows/ci.yml"><img src="https://github.com/EL4CTEO/blender-skills/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://www.npmjs.com/package/@el4cteo/blender-skills"><img src="https://img.shields.io/npm/v/@el4cteo/blender-skills?color=cb3837&label=npm" alt="npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/EL4CTEO/blender-skills" alt="MIT"></a>
 </p>
 
@@ -28,6 +29,15 @@ The full 3D pipeline as Agent Skills: modeling, UVs, texturing, baking, rigging,
 codex plugin marketplace add EL4CTEO/blender-skills
 codex plugin add blender-agent-skills@blender-agent-skills
 ```
+
+**npm** (any agent, no clone)
+```bash
+npx @el4cteo/blender-skills                      # Claude Code + ~/.agents/skills
+npx @el4cteo/blender-skills --agent all          # every agent below
+npx @el4cteo/blender-skills --project . --skills blender-core,blender-asset-qa
+npx @el4cteo/blender-skills uninstall
+```
+Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all`, `--project DIR`, `--skills a,b`; `list` prints the skills.
 
 **Any agent**
 ```bash

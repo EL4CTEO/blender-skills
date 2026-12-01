@@ -1,0 +1,25 @@
+{
+  "name": "@el4cteo/blender-skills",
+  "version": "1.4.0",
+  "description": "28 tested Blender skills for AI coding agents (Claude Code, Codex, OpenCode, Gemini CLI, Copilot, Cursor): npx @el4cteo/blender-skills installs them.",
+  "bin": {
+    "blender-skills": "bin/blender-skills.js"
+  },
+  "files": [
+    "bin",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EL4CTEO/blender-skills.git"
+  },
+  "homepage": "https://github.com/EL4CTEO/blender-skills",
+  "bugs": "https://github.com/EL4CTEO/blender-skills/issues",
+  "license": "MIT",
+  "keywords": ["blender", "bpy", "3d", "agent-skills", "claude-code", "codex", "gemini-cli", "copilot", "cursor", "opencode", "skills", "rigging", "pbr", "game-assets"]
+}

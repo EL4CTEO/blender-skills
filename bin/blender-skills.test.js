@@ -1,0 +1,50 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const BIN = path.join(__dirname, "blender-skills.js");
+const run = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8" });
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "bs-test-"));
+
+test("installs every skill into a project, for every agent", () => {
+  const dir = tmp();
+  const r = run("--project", dir, "--agent", "all");
+  assert.strictEqual(r.status, 0, r.stderr);
+  for (const d of [".claude", ".agents", ".opencode", ".gemini", ".github", ".cursor"]) {
+    assert.ok(fs.existsSync(path.join(dir, d, "skills", "blender-core", "SKILL.md")), d);
+    assert.ok(fs.existsSync(path.join(dir, d, "skills", "blender-core", "scripts", "_bpyx.py")), d);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("--skills installs only those, and uninstall removes them", () => {
+  const dir = tmp();
+  assert.strictEqual(run("--project", dir, "--agent", "claude", "--skills", "blender-core,blender-asset-qa").status, 0);
+  const skills = path.join(dir, ".claude", "skills");
+  assert.deepStrictEqual(fs.readdirSync(skills).sort(), ["blender-asset-qa", "blender-core"]);
+  assert.strictEqual(run("uninstall", "--project", dir, "--agent", "claude", "--skills", "blender-core").status, 0);
+  assert.deepStrictEqual(fs.readdirSync(skills), ["blender-asset-qa"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a reinstall replaces a stale skill folder", () => {
+  const dir = tmp();
+  run("--project", dir, "--agent", "claude", "--skills", "blender-core");
+  const stale = path.join(dir, ".claude", "skills", "blender-core", "stale.txt");
+  fs.writeFileSync(stale, "old");
+  run("--project", dir, "--agent", "claude", "--skills", "blender-core");
+  assert.ok(!fs.existsSync(stale));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("list, version and bad input", () => {
+  assert.ok(run("list").stdout.split("\n").includes("blender-core"));
+  assert.match(run("--version").stdout, /^\d+\.\d+\.\d+/);
+  assert.notStrictEqual(run("--agent", "nope", "--project", tmp()).status, 0);
+  assert.notStrictEqual(run("--skills", "nope").status, 0);
+  assert.notStrictEqual(run("--bogus").status, 0);
+});
