@@ -8,7 +8,7 @@ Usage:
   blender -b -P batch_process.py -- --in "src/*.blend" --op script --script skills/blender-asset-qa/scripts/qa_check.py
       --kwargs '{"profile":"game"}' [--save-to out/]
   parallel: run N processes with --shard 0/4, 1/4, 2/4, 3/4
-  MCP (careful: replaces the open file): import batch_process; batch_process.run(inp="C:/assets", op="report")
+  MCP (replaces the open file; pass allow_live=True): import batch_process; batch_process.run(inp="C:/assets", op="report", allow_live=True)
 Prints one JSON line per file (@@JSON@@ when run via run_in_blender.py) and a summary.
 """
 import glob
@@ -95,14 +95,17 @@ def _module(path):
 
 
 def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_to=None, shard=None,
-        set=None, stream=False, **_):  # noqa: A002
+        set=None, stream=False, allow_live=False, **_):  # noqa: A002
+    if not bpy.app.background and not allow_live:
+        raise RuntimeError(
+            "batch_process replaces the open file; pass allow_live=True to confirm in a live session "
+            "(headless CLI is fine)"
+        )
     files = gather(inp)
     if shard:
         i, n = (int(x) for x in shard.split("/"))
         files = files[i::n]
-    out_dir = os.path.abspath(bpy.path.abspath(out)) if out else None
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
+    out_dir = bx.ensure_dir(out) if out else None
     kw = json.loads(kwargs) if isinstance(kwargs, str) else (kwargs or {})
     exp_kw = dict(x.split("=", 1) for x in set or [])
     exp_kw = {k: {"true": True, "false": False}.get(v.lower(), v) for k, v in exp_kw.items()}
@@ -123,8 +126,7 @@ def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_
             elif op == "script":
                 rec["result"] = mod.run(**kw)
                 if save_to:
-                    os.makedirs(bpy.path.abspath(save_to), exist_ok=True)
-                    dst = os.path.join(bpy.path.abspath(save_to), os.path.splitext(os.path.basename(f))[0] + ".blend")
+                    dst = os.path.join(bx.ensure_dir(save_to), os.path.splitext(os.path.basename(f))[0] + ".blend")
                     bpy.ops.wm.save_as_mainfile(filepath=dst, copy=True)
                     rec["saved"] = dst
             rec.setdefault("ok", True)

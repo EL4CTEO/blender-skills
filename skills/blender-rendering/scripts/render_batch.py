@@ -33,26 +33,6 @@ FORMATS = {"PNG": ("IMAGE", "PNG", ".png"), "JPEG": ("IMAGE", "JPEG", ".jpg"),
            "MP4": ("VIDEO", "FFMPEG", ".mp4"), "WEBM": ("VIDEO", "FFMPEG", ".webm")}
 
 
-def _gpu(sc, device):
-    if device == "CPU":
-        sc.cycles.device = "CPU"
-        return "CPU"
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    for backend in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
-        try:
-            prefs.compute_device_type = backend
-        except TypeError:
-            continue
-        prefs.refresh_devices()
-        if any(d.type != "CPU" for d in prefs.devices):
-            for d in prefs.devices:
-                d.use = d.type != "CPU"
-            sc.cycles.device = "GPU"
-            return backend
-    sc.cycles.device = "CPU"
-    return "CPU"
-
-
 def _frames(spec, sc):
     if not spec:
         return [sc.frame_current]
@@ -76,7 +56,7 @@ def run(engine=None, preset="preview", res=None, percent=None, samples=None, out
     pr = PRESETS[preset]
     info = {"engine": r.engine}
     if r.engine == "CYCLES":
-        info["device"] = _gpu(sc, device)
+        info["device"] = bx.gpu_backend(sc, device)
         for k, v in pr["cycles"].items():
             setattr(sc.cycles, k, v)
         sc.cycles.use_adaptive_sampling = True
@@ -113,11 +93,11 @@ def run(engine=None, preset="preview", res=None, percent=None, samples=None, out
         r.ffmpeg.constant_rate_factor = "HIGH"
     if r.film_transparent and fmt == "JPEG":
         info["warning"] = "JPEG has no alpha; use PNG/EXR for transparent renders"
-    cams = [bpy.data.objects[c] for c in cameras] if cameras else [sc.camera]
+    cams = bx.resolve_objects(cameras) if cameras else [sc.camera]
     if cams[0] is None:
         raise ValueError("scene has no camera (see blender-lighting-lookdev)")
     base = bpy.path.abspath(out)
-    os.makedirs(os.path.dirname(base) or ".", exist_ok=True)
+    bx.ensure_dir(os.path.dirname(base) or ".")
     files, times = [], []
     for cam in cams:
         sc.camera = cam

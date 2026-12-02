@@ -20,14 +20,6 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
 
-def _clip_area():
-    win = bpy.context.window or (bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None)
-    if win is None:
-        raise RuntimeError("motion tracking needs a window: run in a live session (blender-mcp/UI), not -b")
-    area = max(win.screen.areas, key=lambda a: a.width * a.height)
-    return win, area
-
-
 def _solve(ctx, clip):
     with bpy.context.temp_override(**ctx):
         bpy.ops.clip.solve_camera()
@@ -56,14 +48,7 @@ def run(clip=None, focal=None, sensor=None, threshold=0.3, min_distance=60, min_
     st.use_keyframe_selection, st.use_tripod_solver = not tripod, tripod
     st.refine_intrinsics_focal_length = focal is None
     first, last = mc.frame_start, mc.frame_start + mc.frame_duration - 1
-    win, area = _clip_area()
-    old = area.ui_type
-    area.ui_type = "CLIP_EDITOR"
-    try:
-        space = area.spaces.active
-        space.clip, space.mode = mc, "TRACKING"
-        region = next(r for r in area.regions if r.type == "WINDOW")
-        ctx = dict(window=win, screen=win.screen, area=area, region=region, space_data=space, edit_movieclip=mc)
+    with bx.clip_editor_override(mc) as ctx:
         with bpy.context.temp_override(**ctx):
             for frame, backwards in ((first, False), (last, True)):  # features entering late get tracked too
                 sc.frame_set(frame)
@@ -95,8 +80,6 @@ def run(clip=None, focal=None, sensor=None, threshold=0.3, min_distance=60, min_
         elif err > 1.0:
             res["warning"] = f"solve error {err:.2f} px: > 0.5 px will slide; refine tracks around the keyframes"
         return res
-    finally:
-        area.ui_type = old
 
 
 if __name__ == "__main__":

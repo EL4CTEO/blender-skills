@@ -10,6 +10,7 @@ Every skill script follows one contract:
 import argparse
 import json
 import os
+import re
 import sys
 from contextlib import contextmanager
 
@@ -106,8 +107,31 @@ def node(tree, type_):
 
 
 def enum_ids(owner, prop):
-    """Valid identifiers of an enum property (works on types or instances)."""
-    return [i.identifier for i in owner.bl_rna.properties[prop].enum_items]
+    """Valid identifiers of an enum property, including runtime/dynamic ones.
+
+    RNA's enum_items can under-report (render.engine lists only EEVEE in
+    background), but Blender's TypeError on a bad value names every option.
+    Probe once, restore the previous value, and fall back to the static list.
+    """
+    ids = [i.identifier for i in owner.bl_rna.properties[prop].enum_items]
+    current = getattr(owner, prop, None)
+    # Always probe: a dynamic enum can report a stale subset that still
+    # contains the current value, so completeness is not detectable.
+    try:
+        setattr(owner, prop, "__probe__")
+    except TypeError as e:
+        found = re.findall(r"'([^']+)'", str(e))
+        if found:
+            ids = found
+    except Exception:
+        pass
+    finally:
+        if current is not None:
+            try:
+                setattr(owner, prop, current)
+            except Exception:
+                pass
+    return ids
 
 
 def set_enum(owner, prop, value):

@@ -29,30 +29,7 @@ SUFFIX = {"normal": "N", "ao": "AO", "roughness": "R", "basecolor": "BC", "metal
           "combined": "C", "position": "POS"}
 
 
-def _set_device(sc, device):
-    sc.cycles.device = "CPU"
-    if device == "CPU":
-        return "CPU"
-    try:
-        prefs = bpy.context.preferences.addons["cycles"].preferences
-        for backend in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
-            try:
-                prefs.compute_device_type = backend
-            except TypeError:
-                continue
-            prefs.refresh_devices()
-            gpus = [d for d in prefs.devices if d.type != "CPU"]
-            if gpus:
-                for d in prefs.devices:
-                    d.use = d.type != "CPU"
-                sc.cycles.device = "GPU"
-                return backend
-    except Exception:
-        pass
-    return "CPU"
-
-
-def _signal_override(mats, key):
+def _signal_override(mats, key, thick_dist):
     """Route a per-material signal into an Emission shader. Returns an undo list."""
     undo = []
     for mat in mats:
@@ -79,7 +56,7 @@ def _signal_override(mats, key):
         elif key == "thickness":
             ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
             ao.inside, ao.samples = True, 16
-            ao.inputs["Distance"].default_value = _thick_dist
+            ao.inputs["Distance"].default_value = thick_dist
             nt.links.new(ao.outputs["AO"], col)
             undo.append((nt, ao, None, None))
         nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
@@ -133,36 +110,31 @@ def _curvature_from_normal(img_n, res, strength=1.5):
     return out.ravel()
 
 
-_thick_dist = 0.1
-
-
 def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extrusion=None,
         cage=None, directx=False, out="//textures", name=None, pack_orm=False, device="GPU",
         uv_layer=None, **_):
-    global _thick_dist
     bx.object_mode()
     if not low:
         raise ValueError("--low is required")
-    lo = bpy.data.objects[low]
-    his = [bpy.data.objects[h] for h in (high or [])]
+    lo = bx.resolve_object(low)
+    his = bx.resolve_objects(high or [])
     if not lo.data.uv_layers:
         raise ValueError(f"{low} has no UVs (see blender-retopology-uv)")
     maps = maps or (["normal", "ao"] if his else ["basecolor", "roughness", "metallic", "normal"])
     if "curvature" in maps and "normal" not in maps:
         maps = ["normal"] + maps
     name = name or low.removeprefix("SM_")
-    out_dir = bpy.path.abspath(out)
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = bx.ensure_dir(out)
     sc = bpy.context.scene
     prev_engine = sc.render.engine
     sc.render.engine = "CYCLES"
-    backend = _set_device(sc, device)
+    backend = bx.gpu_backend(sc, device)
     sc.cycles.samples = samples
     sc.cycles.use_denoising = False
     bake = sc.render.bake
     bpy.context.view_layer.update()
     diag = max(lo.dimensions.length, 1e-3)
-    _thick_dist = diag * 0.1
+    thick_dist = diag * 0.1
     ext = extrusion if extrusion is not None else diag * 0.02
     bake.margin, bake.margin_type = margin_px, "EXTEND"
     bake.use_selected_to_active = bool(his)
@@ -170,7 +142,7 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
     bake.max_ray_distance = ext * 2 if his else 0.0
     bake.use_cage = bool(cage)
     if cage:
-        bake.cage_object = bpy.data.objects[cage]
+        bake.cage_object = bx.resolve_object(cage)
     bake.normal_space = "TANGENT"
     bake.normal_r, bake.normal_g, bake.normal_b = "POS_X", ("NEG_Y" if directx else "POS_Y"), "POS_Z"
     bake.target = "IMAGE_TEXTURES"
@@ -197,15 +169,13 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
                 if key in NATIVE:
                     btype, pf = NATIVE[key], set()
                 else:
-                    undo = _signal_override(src_mats, key)
+                    undo = _signal_override(src_mats, key, thick_dist)
                     btype = "EMIT"
                     pf = set()
                 kw = {"type": btype}
                 if pf:
                     kw["pass_filter"] = pf
-                r = bpy.ops.object.bake(**kw)
-                if r != {"FINISHED"}:
-                    raise RuntimeError(f"bake {key} failed")
+                bx.run_finished(bpy.ops.object.bake(**kw), f"bake {key}")
             finally:
                 _restore(undo)
                 for nt, n in targets:
