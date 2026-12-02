@@ -1,6 +1,7 @@
 """Audit scene hygiene: units, transforms, naming, collections, materials, images, orphans.
 
-Optional safe fixes: purge orphans, apply rot/scale on single-user meshes, make paths relative.
+Optional fixes: purge orphans, apply rot/scale on single-user meshes, make paths relative.
+Orphan purge affects the whole .blend and requires `allow_live_purge=True` in a live session.
 Usage:
   blender -b f.blend -P scene_audit.py -- [--objects A B] [--fix purge scale paths] [--save out.blend]
   MCP: import scene_audit; print(scene_audit.run(fix=["purge"]))
@@ -32,9 +33,17 @@ def _apply_rot_scale(ob):
     return True
 
 
-def run(objects=None, fix=None, **_):
-    bx.object_mode()
+def run(objects=None, fix=None, allow_live_purge=False, **_):
     fix = set(fix or [])
+    allowed_fixes = {"purge", "scale", "paths"}
+    unknown_fixes = fix - allowed_fixes
+    if unknown_fixes:
+        raise ValueError(f"unknown fixes: {', '.join(sorted(unknown_fixes))}")
+    if "purge" in fix and not bpy.app.background and not allow_live_purge:
+        raise RuntimeError("purge removes orphan datablocks across the whole .blend; in a live session pass allow_live_purge=True only after reviewing/saving a backup")
+    active = bpy.context.view_layer.objects.active
+    if "scale" in fix and active and active.mode != "OBJECT":
+        raise RuntimeError("fix=scale requires Object Mode; switch modes explicitly before applying transforms")
     sc = bpy.context.scene
     us = sc.unit_settings
     obs = bx.objects(objects, types=None)
@@ -114,4 +123,6 @@ def run(objects=None, fix=None, **_):
 if __name__ == "__main__":
     p = bx.add_common(bx.parser(__doc__))
     p.add_argument("--fix", nargs="*", choices=["purge", "scale", "paths"], default=[])
+    p.add_argument("--allow-live-purge", action="store_true",
+                   help="allow global orphan purge in an open Blender session after backup/review")
     bx.cli(run, p)

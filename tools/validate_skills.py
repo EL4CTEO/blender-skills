@@ -83,8 +83,11 @@ def check_skill(d, errs, warns):
         for link in LINK_RE.findall(f.read_text("utf-8")):
             if "://" in link or link.startswith("mailto:"):
                 continue
-            if not (f.parent / link).resolve().exists():
+            target = (f.parent / link).resolve()
+            if not target.exists():
                 errs.append(f"{f.relative_to(ROOT)}: broken link {link}")
+            elif (ROOT / "docs").resolve() in target.parents:
+                errs.append(f"{f.relative_to(ROOT)}: installed skill links to repo-only docs: {link}")
         for name in sorted(set(SCRIPT_RE.findall(f.read_text("utf-8"))) - PLACEHOLDER_PY - known_py()):
             if not name.startswith("test_"):
                 errs.append(f"{f.relative_to(ROOT)}: mentions {name}, which no skill ships")
@@ -108,8 +111,9 @@ def check_skill(d, errs, warns):
     return n_tok
 
 
-def check_metadata(errs, skill_count):
-    """Keep manifest versions and the advertised skill count from drifting."""
+def check_metadata(errs, skills):
+    """Keep manifest versions, advertised counts, and contributor catalogs aligned."""
+    skill_count = len(skills)
     pkg = json.loads((ROOT / "package.json").read_text("utf-8"))
     version = pkg.get("version")
     for rel in (
@@ -132,13 +136,60 @@ def check_metadata(errs, skill_count):
             if int(n) != skill_count:
                 errs.append(f"{rel}: says {n} tested Blender skills, found {skill_count}")
 
+    # These hand-maintained views are the main discovery/routing points for contributors.
+    # Catch an added/renamed skill that was not added to every catalog.
+    expected = {d.name for d in skills}
+    for rel in ("README.md", "AGENTS.md", "skills/blender-core/SKILL.md"):
+        path = ROOT / rel
+        text = path.read_text("utf-8")
+        found = set(re.findall(r"`(blender-[a-z0-9-]+)`", text))
+        found.update(re.findall(r"^\|\s*(blender-[a-z0-9-]+)\s*\|", text, re.M))
+        found.update(re.findall(r"^name:\s*(blender-[a-z0-9-]+)\s*$", text, re.M))
+        missing = sorted(expected - found)
+        if missing:
+            errs.append(f"{rel}: missing skills from catalog/routing: {', '.join(missing)}")
+
+
+def check_script_test_references(errs, skills):
+    """Require each operation script to be referenced by a test via skill_module()."""
+    references = set()
+    for test in sorted((ROOT / "tests").glob("test_*.py")):
+        try:
+            tree = ast.parse(test.read_text("utf-8"))
+        except SyntaxError as e:
+            errs.append(f"{test.relative_to(ROOT)}: syntax error {e}")
+            continue
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == "skill_module" and len(node.args) >= 2):
+                continue
+            skill_arg, script_arg = node.args[:2]
+            if (isinstance(skill_arg, ast.Constant) and isinstance(skill_arg.value, str)
+                    and isinstance(script_arg, ast.Constant) and isinstance(script_arg.value, str)):
+                references.add((skill_arg.value, script_arg.value))
+
+    for skill in skills:
+        for script in sorted((skill / "scripts").glob("*.py")):
+            if script.name in {"_bpyx.py", "_proto.py"}:
+                continue
+            try:
+                tree = ast.parse(script.read_text("utf-8"))
+            except SyntaxError:
+                continue  # check_skill already reports the syntax error.
+            has_run = any(isinstance(node, ast.FunctionDef) and node.name == "run"
+                          for node in tree.body)
+            key = (skill.name, script.stem)
+            if has_run and key not in references:
+                errs.append(f"{script.relative_to(ROOT)}: run() script has no direct test reference via skill_module()")
+
 
 def main():
     errs, warns, rows = [], [], []
     skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
     for d in skills:
         rows.append((d.name, check_skill(d, errs, warns)))
-    check_metadata(errs, len(skills))
+    check_metadata(errs, skills)
+    check_script_test_references(errs, skills)
     shared = ROOT / "shared"
     for d in sorted((ROOT / "skills").glob("*/scripts")):
         if not (d / "_bpyx.py").exists():

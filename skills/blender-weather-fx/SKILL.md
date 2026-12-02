@@ -43,7 +43,7 @@ A rainy night: `scene_mood.py --time night --fog-visibility 250` → rain → we
 
 ## lightning.py
 - A strike is 3 return strokes ~50 ms apart (at least 2 frames apart, so the flicker reads at 24 fps), each a peak followed by a 2-frame decay. `--strokes`, `--flashes` or `--frames` set the timing. The flash is a cool `ENV_Storm_Flash` sun (12° soft) keyed against the scene's key light (×2.5).
-- `ENV_Storm_Bolt` is a branching emissive curve (midpoint displacement plus 4 branches), keyed with the flash. By default it is 300 m away, in frame and off-center. The world background strength flashes too (`--no-sky` to skip).
+- `ENV_Storm_Bolt` is a branching emissive curve (midpoint displacement plus 4 branches), keyed with the flash. By default it is 300 m away, in frame and off-center. The active world's Background Strength is keyed too (`--no-sky` to skip); use a dedicated world or `--no-sky` if that world has user-authored animation on the same input.
 - Keys use LINEAR interpolation (flashes must snap, not ease).
 
 ## Rules

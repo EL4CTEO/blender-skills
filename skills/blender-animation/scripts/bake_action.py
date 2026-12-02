@@ -22,6 +22,9 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-animation.bake_action"
+
 
 def list_actions():
     out = []
@@ -97,6 +100,9 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
             a == src.animation_data.action or a.use_fake_user or a.users))]
     if not acts:
         raise ValueError("no actions to bake (assign/fake-user them, or pass --actions)")
+    if int(step) != step or step < 1:
+        raise ValueError("step must be a positive number of frames")
+    step = int(step)
     opts = anim_utils.BakeOptions(only_selected=False, do_pose=True, do_object=False, do_visual_keying=True,
                                   do_constraint_clear=same, do_parents_clear=False, do_clean=clean,
                                   do_location=True, do_rotation=True, do_scale=True, do_bbone=False,
@@ -104,6 +110,19 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
     prev = src.animation_data.action if src.animation_data else None
     baked = []
     tgt.animation_data_create()
+    if not same:
+        conflicts = [f"{tgt.name}|{a.name}" for a in acts
+                     if bpy.data.actions.get(f"{tgt.name}|{a.name}")
+                     and bpy.data.actions[f"{tgt.name}|{a.name}"].get(OWNER_KEY) != OWNER_VALUE]
+        if conflicts:
+            raise ValueError("existing actions are not owned by bake_action: " + ", ".join(conflicts))
+        # Remove only this script's prior generated tracks before replacing their actions.
+        # Otherwise deleting an action first can leave empty/dangling NLA strips behind.
+        ad = tgt.animation_data
+        for t in [t for t in ad.nla_tracks if t.name.startswith("CLIP_")
+                  and t.strips and all(st.action and st.action.get(OWNER_KEY) == OWNER_VALUE
+                                       for st in t.strips)]:
+            ad.nla_tracks.remove(t)
     for a in acts:
         _assign(src, a)
         f0, f1 = int(round(a.frame_range[0])), int(round(a.frame_range[1]))
@@ -112,8 +131,12 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         name = a.name if same else f"{tgt.name}|{a.name}"
         old = bpy.data.actions.get(name)
         if old and old != a:
+            if old.get(OWNER_KEY) != OWNER_VALUE:
+                raise ValueError(f"action {name!r} exists and is not owned by bake_action; choose another target/name")
             bpy.data.actions.remove(old)
         new = a if same else bpy.data.actions.new(name)
+        if not same:
+            new[OWNER_KEY] = OWNER_VALUE
         new.use_fake_user = True
         if not same:
             _assign(tgt, new)
@@ -128,8 +151,6 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         _mute(tgt, True)
         # one NLA track per clip (muted) so exporters can find every clip
         ad = tgt.animation_data
-        for t in [t for t in ad.nla_tracks if t.name.startswith("CLIP_")]:
-            ad.nla_tracks.remove(t)
         for rec in baked:
             act = bpy.data.actions[rec["action"]]
             tr = ad.nla_tracks.new()

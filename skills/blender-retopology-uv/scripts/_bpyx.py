@@ -3,9 +3,9 @@
 Source of truth: shared/_bpyx.py. Copies in skills/*/scripts/ are synced by
 tools/sync_shared.py - never edit a copy.
 
-Every skill script follows one contract:
-  run(**kwargs) -> dict          # call from MCP / Python (import the module)
-  blender -b f.blend -P x.py -- --arg v   # CLI: prints one line "@@JSON@@{...}"
+Skill operation scripts expose a run(...) entry point returning a result dict.
+Their documented CLI flags follow '--' and the CLI prints one "@@JSON@@{...}" line.
+Core support modules and the runner do not all expose the operation-script contract.
 """
 import argparse
 import json
@@ -206,7 +206,7 @@ def clip_editor_override(clip, mode="TRACKING"):
     """
     win = bpy.context.window or (bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None)
     if win is None:
-        raise RuntimeError("this needs a window: run in a live session (blender-mcp/UI), not -b")
+        raise RuntimeError("this needs a window: run in a live Blender session (UI or MCP), not -b")
     area = max(win.screen.areas, key=lambda a: a.width * a.height)
     saved_type = area.ui_type
     saved = area.spaces.active

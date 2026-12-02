@@ -2,7 +2,7 @@
 both ways, drop short tracks, solve (keyframes auto-picked), drop high-error tracks, re-solve, and set
 up the 3D scene (camera with Camera Solver, footage as background, frame range).
 
-Motion-tracking operators need a Clip Editor, so this runs in a live session with a window (blender-mcp
+Motion-tracking operators need a Clip Editor, so this runs in a live Blender session with a window
 or the UI); it borrows the largest area as a Clip Editor and restores it. Background mode (-b) returns
 an error. Give the real focal length and sensor width when known: the solve is far more stable.
 Usage (live/MCP only):
@@ -30,7 +30,7 @@ def _solve(ctx, clip):
 def run(clip=None, focal=None, sensor=None, threshold=0.3, min_distance=60, min_frames=10, max_error=2.0,
         tripod=False, setup_scene=True, **_):
     if bpy.app.background:
-        raise RuntimeError("motion tracking operators need a Clip Editor: run in a live session (blender-mcp)")
+        raise RuntimeError("motion tracking operators need a Clip Editor: run in a live session with a window")
     if not clip:
         raise ValueError("clip is required")
     mc = bpy.data.movieclips.load(bpy.path.abspath(clip), check_existing=True)
@@ -83,4 +83,4 @@ def run(clip=None, focal=None, sensor=None, threshold=0.3, min_distance=60, min_
 
 
 if __name__ == "__main__":
-    bx.emit({"ok": False, "error": "track_camera needs a live session with a window (import it via blender-mcp)"})
+    bx.emit({"ok": False, "error": "track_camera needs a live Blender session with a window; invoke it through a live Python tool"})

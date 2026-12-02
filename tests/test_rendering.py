@@ -2,6 +2,7 @@ import os
 
 import bpy
 import fixtures as fx
+from mathutils import Vector
 from run_all import TMP, requires_gpu, skill_module
 
 
@@ -38,3 +39,19 @@ def test_lookdev_turntable_and_studio():
     rb = skill_module("blender-rendering", "render_batch")
     out = rb.run(engine="BLENDER_WORKBENCH", res=(48, 48), out=str(TMP / "tt" / "t_####"), frames="1,12")
     assert len(out["files"]) == 2
+
+
+def test_turntable_backdrop_does_not_adopt_user_material():
+    lk = skill_module("blender-lighting-lookdev", "turntable")
+    user_mat = bpy.data.materials.new("LD_Backdrop")
+    user_mat.diffuse_color = (0.8, 0.1, 0.1, 1.0)
+    col = bpy.data.collections.new("TurntableOwnershipTest")
+    bpy.context.scene.collection.children.link(col)
+
+    lk._backdrop(Vector((-1, -1, 0)), Vector((1, 1, 2)), col)
+
+    assert user_mat.get(lk.OWNER_KEY) is None
+    assert tuple(user_mat.diffuse_color) == (0.8, 0.1, 0.1, 1.0)
+    generated = next(mat for mat in bpy.data.materials
+                     if mat.get(lk.OWNER_KEY) == lk.OWNER_VALUE)
+    assert generated is not user_mat

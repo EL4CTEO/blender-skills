@@ -91,3 +91,16 @@ def test_decal_conforms_without_zfighting():
     assert ob.parent == s and not ob.visible_shadow and abs(ob.dimensions.x - 0.6) < 0.02
     qa = skill_module("blender-asset-qa", "qa_check").run(objects=["Ball", r["decal"]], uv=False)
     assert not any("z-fighting" in e for e in qa["errors"]), qa["errors"]
+
+
+def test_decal_material_collision_is_rejected_without_mutation():
+    dc = skill_module("blender-texturing", "decal")
+    user_mat = bpy.data.materials.new("M_ProtectedDecal")
+    user_mat.diffuse_color = (0.1, 0.2, 0.9, 1.0)
+    try:
+        dc._material("M_ProtectedDecal", None, (1.0, 0.0, 0.0))
+        raise AssertionError("unowned material was adopted")
+    except ValueError as exc:
+        assert "not owned" in str(exc)
+    assert user_mat.get(dc.OWNER_KEY) is None
+    assert tuple(user_mat.diffuse_color) == (0.1, 0.2, 0.9, 1.0)

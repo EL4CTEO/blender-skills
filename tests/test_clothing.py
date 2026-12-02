@@ -40,3 +40,17 @@ def test_garment_morphs_and_drape():
     sh.data.shape_keys.key_blocks["Fat"].value = 1.0
     bpy.context.view_layer.update()
     assert gm.run(body="Char", check="Shirt")["poke_verts"] == 0  # matching garment key fixes it
+
+
+def test_garment_rerun_preserves_unowned_prefixed_modifier():
+    fx.simple_character()
+    gm = skill_module("blender-clothing", "garment")
+    gm.run(body="Char", zmin=0.7, zmax=1.6, name="Shirt")
+    shirt = bpy.data.objects["Shirt"]
+    user_mod = shirt.modifiers.new("BAS_GARMENT_UserBevel", "BEVEL")
+
+    gm.run(body="Char", zmin=0.7, zmax=1.6, name="Shirt")
+
+    shirt = bpy.data.objects["Shirt"]
+    assert shirt.modifiers.get(user_mod.name) is user_mod
+    assert sum(mod.name.startswith(gm.MOD_PREFIX) for mod in shirt.modifiers) == 2

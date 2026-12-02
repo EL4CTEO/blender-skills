@@ -22,7 +22,7 @@ The execution model is in `blender-core` (its `references/bpy-patterns.md` has v
 2. **Breakdowns**: add in-betweens that define arcs and spacing.
 3. **Spline**: switch to `BEZIER`, fix spacing in the Graph Editor, and clean overshoot. Auto-clamped handles avoid overshoot.
 4. **Polish**: offsets/overlap (follow-through on hair, tails, cloth bones), arcs, moving holds (never a perfectly frozen character), and contact stability (feet locked with IK).
-5. **Review**: MCP `look(mode="frames", frame_count=8)` or a Workbench playblast (`blender-rendering`).
+5. **Review**: use an available MCP frame/screenshot capability to inspect representative poses, or create a Workbench playblast (`blender-rendering`).
 
 ## Game animation rules
 - **One action per clip**, named `<Rig>_<Clip>` or just `<Clip>`, with a fake user so it survives saving.
@@ -38,6 +38,8 @@ scripts/bake_action.py -- --list
 scripts/bake_action.py -- --source RIG_Body --target GAME_RIG_Body [--actions Walk Run] [--root-motion xy --hips spine]
 ```
 This gives one baked action per clip (`GAME_RIG_Body|Walk`), cleaned, with fake users, plus one muted NLA track per clip (`CLIP_Walk`) so FBX (`bake_anim_use_nla_strips`/all actions) and glTF (`ACTIONS` mode) export every clip. The target's constraints are muted afterward so it plays the baked data; run `--follow` to drive it live again. Self-bake (IK/constraints → keys on the same rig): `--source X --target X`.
+
+The target action names and `CLIP_` NLA tracks are owned outputs: rerunning replaces only outputs tagged by this script. Existing untagged actions with the same target/clip name cause an error. Pass `--step` as a positive frame interval.
 
 ## Mocap and retargeting
 - Import: `bpy.ops.import_anim.bvh(filepath=..., global_scale=0.01 if cm else 1, rotate_mode="NATIVE", update_scene_fps=True)`, `import_scene.fbx` (Mixamo, `automatic_bone_orientation=True`).

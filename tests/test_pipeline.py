@@ -1,8 +1,22 @@
 import os
+from types import SimpleNamespace
+from unittest import mock
 
 import bpy
 import fixtures as fx
 from run_all import ROOT, TMP, fresh, skill_module
+
+
+def test_batch_process_refuses_live_session_without_explicit_allow():
+    bp = skill_module("blender-pipeline-automation", "batch_process")
+    bp.bpy = SimpleNamespace(app=SimpleNamespace(background=False))
+    with mock.patch.object(bp, "gather", side_effect=AssertionError("must refuse before reading inputs")) as gather:
+        try:
+            bp.run(inp=str(TMP), op="report")
+            raise AssertionError("live batch processing was not refused")
+        except RuntimeError as e:
+            assert "allow_live=True" in str(e)
+    assert not gather.called
 
 
 def test_batch_convert_report_script_shard():

@@ -19,6 +19,8 @@ The execution model is in `blender-core`. Always re-run `blender-asset-qa` after
 5. **LODs**: `scripts/make_lods.py -- --objects SM_X --rename` creates `_LOD1.._LOD3` at 50/25/12.5%. Check every LOD silhouette with `look`/`review_shots`.
 6. **Re-measure**, then QA, then export (`blender-export-pipelines`).
 
+`make_lods.py` replaces only LOD objects tagged as its outputs. Existing untagged objects with expected `<base>_LOD#` names cause a preflight error before source cleanup or rename. Ratios must be in `(0, 1]`.
+
 ## Budgets (guidance per asset, 2026)
 | Platform | Hero char tris | Prop tris | Mats/asset | Max texture | Bones |
 |---|---|---|---|---|---|

@@ -19,6 +19,20 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
 PREFIX = "LD_"
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-lighting-lookdev.turntable"
+WORLD_SCENE_KEY = "blender_agent_skills_owner_scene"
+
+
+def _lookdev_world(scene):
+    world = next((w for w in bpy.data.worlds if w.get(OWNER_KEY) == OWNER_VALUE
+                  and w.get(WORLD_SCENE_KEY) == scene.name), None)
+    world = world or bpy.data.worlds.new("LD_World")
+    world[OWNER_KEY] = OWNER_VALUE
+    world[WORLD_SCENE_KEY] = scene.name
+    world.use_nodes = True
+    scene.world = world
+    return world
 
 
 def _bounds(obs):
@@ -29,10 +43,11 @@ def _bounds(obs):
     return lo, hi
 
 
-def _clear():
-    for o in [o for o in bpy.data.objects if o.name.startswith(PREFIX)]:
+def _clear(scene):
+    for o in [o for o in bpy.data.objects if o.get(OWNER_KEY) == OWNER_VALUE
+              and o.get(WORLD_SCENE_KEY) == scene.name]:
         data = o.data
-        bpy.data.objects.remove(o)
+        bpy.data.objects.remove(o, do_unlink=True)
         if data is not None and data.users == 0:
             for coll in (bpy.data.lights, bpy.data.cameras, bpy.data.meshes):
                 if data.name in coll and coll[data.name] == data:
@@ -45,6 +60,8 @@ def _area(name, power, size, loc, target, col, color=(1, 1, 1)):
     ld.energy, ld.size, ld.color = power, size, color
     ld.shape = "DISK"
     lo = bpy.data.objects.new(PREFIX + name, ld)
+    lo[OWNER_KEY] = OWNER_VALUE
+    lo[WORLD_SCENE_KEY] = bpy.context.scene.name
     lo.location = loc
     lo.rotation_euler = (target - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     col.objects.link(lo)
@@ -66,12 +83,19 @@ def _backdrop(lo, hi, col):
     bm.to_mesh(me)
     bm.free()
     ob = bpy.data.objects.new(PREFIX + "Backdrop", me)
+    ob[OWNER_KEY] = OWNER_VALUE
+    ob[WORLD_SCENE_KEY] = bpy.context.scene.name
     ob.location = (((lo.x + hi.x) / 2), ((lo.y + hi.y) / 2), lo.z)
     bev = ob.modifiers.new("Curve", "BEVEL")
     bev.width, bev.segments, bev.limit_method = w * 0.25, 16, "ANGLE"
     for p in me.polygons:
         p.use_smooth = True
-    mat = bpy.data.materials.new(PREFIX + "Backdrop")
+    mat = next((material for material in bpy.data.materials
+                if material.get(OWNER_KEY) == OWNER_VALUE
+                and material.name.startswith(PREFIX + "Backdrop")), None)
+    mat = mat or bpy.data.materials.new(PREFIX + "Backdrop")
+    mat[OWNER_KEY] = OWNER_VALUE
+    # Reuse our stable datablock so rebuilding the rig does not leave .001/.002 materials.
     bsdf = bx.node(mat.node_tree, "BSDF_PRINCIPLED")
     bsdf.inputs["Base Color"].default_value = (0.18, 0.18, 0.18, 1)  # 18% grey
     bsdf.inputs["Roughness"].default_value = 0.8
@@ -86,15 +110,22 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
     obs = bx.objects(objects, types=("MESH", "CURVE", "FONT", "CURVES", "ARMATURE"))
     if not obs:
         raise ValueError("nothing to frame: pass --objects or add a visible mesh")
-    _clear()
     sc = bpy.context.scene
-    col = bpy.data.collections.get(PREFIX + "Lookdev") or bpy.data.collections.new(PREFIX + "Lookdev")
+    _clear(sc)
+    col = next((collection for collection in bpy.data.collections
+                if collection.get(OWNER_KEY) == OWNER_VALUE
+                and collection.get(WORLD_SCENE_KEY) == sc.name), None)
+    col = col or bpy.data.collections.new(PREFIX + "Lookdev")
+    col[OWNER_KEY] = OWNER_VALUE
+    col[WORLD_SCENE_KEY] = sc.name
     if col.name not in sc.collection.children:
         sc.collection.children.link(col)
     lo, hi = _bounds(obs)
     center = (lo + hi) / 2
     radius = max((hi - lo).length / 2, 1e-3)
     pivot = bpy.data.objects.new(PREFIX + "Pivot", None)
+    pivot[OWNER_KEY] = OWNER_VALUE
+    pivot[WORLD_SCENE_KEY] = sc.name
     pivot.location = center
     col.objects.link(pivot)
     cam_d = bpy.data.cameras.new(PREFIX + "Cam")
@@ -105,6 +136,8 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
     dist = radius / math.sin(fov / 2) * 1.1  # fits the bounding sphere on the narrower axis
     cam_d.clip_start, cam_d.clip_end = dist / 100, dist * 20
     cam = bpy.data.objects.new(PREFIX + "Cam", cam_d)
+    cam[OWNER_KEY] = OWNER_VALUE
+    cam[WORLD_SCENE_KEY] = sc.name
     el = math.radians(elevation)
     cam.location = center + Vector((0, -math.cos(el), math.sin(el))) * dist
     cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
@@ -121,11 +154,11 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
             loc = center + Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))) * d
             rigged.append(_area(name, key_power * k, radius * size, loc, center, col))
             nlights += 1
-    world = sc.world or bpy.data.worlds.new("World")
-    sc.world = world
+    world = _lookdev_world(sc)
     wt = world.node_tree
-    bg = bx.node(wt, "BACKGROUND")
-    out_n = bx.node(wt, "OUTPUT_WORLD")
+    wt.nodes.clear()
+    bg = wt.nodes.new("ShaderNodeBackground")
+    out_n = wt.nodes.new("ShaderNodeOutputWorld")
     if rig in ("hdri", "both") and hdri:
         env = next((n for n in wt.nodes if n.type == "TEX_ENVIRONMENT"), None) or wt.nodes.new("ShaderNodeTexEnvironment")
         env.image = bpy.data.images.load(bpy.path.abspath(hdri), check_existing=True)

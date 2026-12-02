@@ -19,11 +19,27 @@ import sys
 
 import bmesh
 import bpy
+import json
 import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
+
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-clothing.garment"
+MOD_PREFIX = "BAS_GARMENT_"
+GROUPS_KEY = "blender_agent_skills.garment_groups"
+HIDDEN_KEY = "blender_agent_skills.garment_hidden_regions"
+MODIFIERS_KEY = "blender_agent_skills.garment_modifiers"
+
+
+def _stored_names(owner, key):
+    try:
+        value = json.loads(owner.get(key, "[]"))
+        return value if isinstance(value, list) and all(isinstance(v, str) for v in value) else []
+    except (TypeError, ValueError):
+        return []
 
 
 def _region(body, group, zmin, zmax):
@@ -49,6 +65,22 @@ def _shell(body, verts, name, offset):
     bmesh.ops.delete(bm, geom=drop, context="FACES")
     for v in bm.verts:
         v.co += v.normal * offset
+    existing = bpy.data.objects.get(name)
+    if existing and (existing.type != "MESH" or existing.get(OWNER_KEY) != OWNER_VALUE):
+        bm.free()
+        raise ValueError(f"object {name!r} exists and is not owned by garment.py")
+    old_me = existing.data if existing and existing.type == "MESH" else None
+    if existing:
+        for group_name in _stored_names(existing, GROUPS_KEY):
+            group = existing.vertex_groups.get(group_name)
+            if group:
+                existing.vertex_groups.remove(group)
+        existing[GROUPS_KEY] = "[]"
+        for modifier_name in _stored_names(existing, MODIFIERS_KEY):
+            mod = existing.modifiers.get(modifier_name)
+            if mod:
+                existing.modifiers.remove(mod)
+        existing[MODIFIERS_KEY] = "[]"
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -58,14 +90,19 @@ def _shell(body, verts, name, offset):
         bpy.context.scene.collection.objects.link(ob)
     else:
         ob.data = me
+    ob[OWNER_KEY] = OWNER_VALUE
+    if old_me and old_me.users == 0:
+        bpy.data.meshes.remove(old_me)
     ob.matrix_world.identity()
     return ob
 
 
 def _transfer_weights(garment, body, max_inf):
+    created = []
     for vg in body.vertex_groups:
         if vg.name not in garment.vertex_groups:
             garment.vertex_groups.new(name=vg.name)
+            created.append(vg.name)
     dt = garment.modifiers.new("Weights", "DATA_TRANSFER")
     dt.object, dt.use_object_transform = body, True
     dt.use_vert_data, dt.data_types_verts = True, {"VGROUP_WEIGHTS"}
@@ -78,6 +115,7 @@ def _transfer_weights(garment, body, max_inf):
         bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=max_inf)
         bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
         bpy.ops.object.vertex_group_clean(group_select_mode="ALL", limit=0.001)
+    return created
 
 
 def _hide_body(body, verts, name, inset=1):
@@ -88,11 +126,22 @@ def _hide_body(body, verts, name, inset=1):
         border = {v for e in me.edges for v in e.vertices if (e.vertices[0] in keep) != (e.vertices[1] in keep)}
         keep -= border
     gname = f"Hidden_{name}"
-    vg = body.vertex_groups.get(gname) or body.vertex_groups.new(name=gname)
+    owned = set(_stored_names(body, HIDDEN_KEY))
+    vg = body.vertex_groups.get(gname)
+    md = body.modifiers.get(gname)
+    if vg and gname not in owned:
+        raise ValueError(f"body vertex group {gname!r} exists and is not owned by garment.py")
+    if md and (gname not in owned or md.type != "MASK"):
+        raise ValueError(f"body modifier {gname!r} exists and is not owned by garment.py")
+    if not vg:
+        vg = body.vertex_groups.new(name=gname)
     vg.remove(range(len(me.vertices)))
     vg.add(sorted(keep), 1.0, "REPLACE")
-    md = body.modifiers.get(gname) or body.modifiers.new(gname, "MASK")
+    if not md:
+        md = body.modifiers.new(gname, "MASK")
     md.vertex_group, md.invert_vertex_group = gname, True
+    owned.add(gname)
+    body[HIDDEN_KEY] = json.dumps(sorted(owned))
     return gname, len(keep)
 
 
@@ -103,29 +152,38 @@ def _drape(garment, body, frames, pin_frac=0.08):
     top = zs.max() - (zs.max() - zs.min()) * pin_frac
     pin = garment.vertex_groups.get("Pin") or garment.vertex_groups.new(name="Pin")
     pin.add([i for i, z in enumerate(zs) if z >= top], 1.0, "REPLACE")
-    cl = garment.modifiers.new("Drape", "CLOTH")
+    cl = garment.modifiers.new(MOD_PREFIX + "Drape", "CLOTH")
+    cl_name = cl.name
     s = cl.settings
     s.quality, s.mass, s.tension_stiffness, s.bending_stiffness = 8, 0.15, 15.0, 0.5  # cotton-ish
     s.vertex_group_mass = "Pin"
     cl.collision_settings.distance_min = 0.003
     cl.collision_settings.use_self_collision = False
     added = body.collision is None or not any(m.type == "COLLISION" for m in body.modifiers)
+    collision_mod = None
     if added:
-        body.modifiers.new("Collision", "COLLISION")
+        collision_mod = body.modifiers.new("Collision", "COLLISION")
+    old_collision_thickness = body.collision.thickness_outer
     body.collision.thickness_outer = 0.003
     sc = bpy.context.scene
     cl.point_cache.frame_start, cl.point_cache.frame_end = sc.frame_current, sc.frame_current + frames
     f0 = sc.frame_current
-    for f in range(f0, f0 + frames + 1):
-        sc.frame_set(f)
-    bx.select_only([garment])
-    with bpy.context.temp_override(object=garment, active_object=garment):
-        bpy.ops.object.modifier_apply(modifier=cl.name)
-    sc.frame_set(f0)
-    if added:
-        body.modifiers.remove(body.modifiers["Collision"])
-    if "Pin" in garment.vertex_groups:  # re-fetch: modifier_apply invalidates the old reference
-        garment.vertex_groups.remove(garment.vertex_groups["Pin"])
+    try:
+        for f in range(f0, f0 + frames + 1):
+            sc.frame_set(f)
+        bx.select_only([garment])
+        with bpy.context.temp_override(object=garment, active_object=garment):
+            bpy.ops.object.modifier_apply(modifier=cl_name)
+    finally:
+        sc.frame_set(f0)
+        if added and collision_mod and body.modifiers.get(collision_mod.name) == collision_mod:
+            body.modifiers.remove(collision_mod)
+        elif not added:
+            body.collision.thickness_outer = old_collision_thickness
+        if garment.modifiers.get(cl_name):  # remove an unapplied modifier after a failed bake
+            garment.modifiers.remove(garment.modifiers[cl_name])
+        if garment.vertex_groups.get("Pin"):  # re-fetch: modifier_apply invalidates the old reference
+            garment.vertex_groups.remove(garment.vertex_groups["Pin"])
 
 
 def transfer_morphs(garment, body):
@@ -142,28 +200,40 @@ def transfer_morphs(garment, body):
     for kb in keys.key_blocks:
         kb.value = 0.0
     sd = garment.modifiers.new("FollowBody", "SURFACE_DEFORM")
+    sd_name = sd.name
     sd.target = body
-    bx.select_only([garment])
     done = []
-    with bpy.context.temp_override(object=garment, active_object=garment):
-        bpy.ops.object.modifier_move_to_index(modifier=sd.name, index=0)
-        bpy.context.view_layer.update()
-        bpy.ops.object.surfacedeform_bind(modifier=sd.name)
-        if garment.data.shape_keys is None:
-            garment.shape_key_add(name="Basis", from_mix=False)
-        for kb in keys.key_blocks[1:]:
-            kb.value = 1.0
+    old_key_count = len(garment.data.shape_keys.key_blocks) if garment.data.shape_keys else 0
+    succeeded = False
+    try:
+        bx.select_only([garment])
+        with bpy.context.temp_override(object=garment, active_object=garment):
+            bpy.ops.object.modifier_move_to_index(modifier=sd_name, index=0)
             bpy.context.view_layer.update()
-            bpy.ops.object.modifier_apply_as_shapekey(modifier=sd.name, keep_modifier=True)
-            gk = garment.data.shape_keys.key_blocks[-1]
-            gk.name, gk.value = kb.name, 0.0  # applied keys come in at 1
-            kb.value = 0.0
-            done.append(kb.name)
-        bpy.ops.object.modifier_remove(modifier=sd.name)
-    for kb in keys.key_blocks:
-        kb.value = vals[kb.name]
-    if arm:
-        arm.data.pose_position = prev_pos
+            bpy.ops.object.surfacedeform_bind(modifier=sd_name)
+            if garment.data.shape_keys is None:
+                garment.shape_key_add(name="Basis", from_mix=False)
+            for kb in keys.key_blocks[1:]:
+                kb.value = 1.0
+                bpy.context.view_layer.update()
+                bpy.ops.object.modifier_apply_as_shapekey(modifier=sd_name, keep_modifier=True)
+                gk = garment.data.shape_keys.key_blocks[-1]
+                gk.name, gk.value = kb.name, 0.0  # applied keys come in at 1
+                kb.value = 0.0
+                done.append(kb.name)
+            bpy.ops.object.modifier_remove(modifier=sd_name)
+        succeeded = True
+    finally:
+        if garment.modifiers.get(sd_name):
+            garment.modifiers.remove(garment.modifiers[sd_name])
+        if not succeeded and garment.data.shape_keys:
+            blocks = garment.data.shape_keys.key_blocks
+            while len(blocks) > old_key_count:
+                garment.shape_key_remove(blocks[-1])
+        for kb in keys.key_blocks:
+            kb.value = vals[kb.name]
+        if arm:
+            arm.data.pose_position = prev_pos
     return done
 
 
@@ -213,10 +283,11 @@ def run(body=None, group=None, zmin=None, zmax=None, name="Garment", offset=0.00
     res = {"ok": True, "garment": g.name, "region_verts": len(verts), "offset_m": offset, "thickness_m": thickness}
     arm = next((m.object for m in bod.modifiers if m.type == "ARMATURE" and m.object), None)
     if bod.vertex_groups:
-        _transfer_weights(g, bod, max_influences)
+        generated_groups = _transfer_weights(g, bod, max_influences)
+        g[GROUPS_KEY] = json.dumps(sorted(generated_groups))
         res["vertex_groups"] = len(g.vertex_groups)
     if subdiv:
-        sd = g.modifiers.new("Subdiv", "SUBSURF")
+        sd = g.modifiers.new(MOD_PREFIX + "Subdiv", "SUBSURF")
         sd.levels = sd.render_levels = subdiv
     if drape:
         _drape(g, bod, int(drape))
@@ -224,14 +295,17 @@ def run(body=None, group=None, zmin=None, zmax=None, name="Garment", offset=0.00
     if morphs:
         res["morphs"] = transfer_morphs(g, bod)
     if thickness > 0:
-        so = g.modifiers.new("Thickness", "SOLIDIFY")
+        so = g.modifiers.new(MOD_PREFIX + "Thickness", "SOLIDIFY")
         so.thickness, so.offset, so.use_even_offset, so.use_quality_normals = thickness, 1.0, True, True
     if arm is not None:
-        am = g.modifiers.new("Armature", "ARMATURE")
+        am = g.modifiers.new(MOD_PREFIX + "Armature", "ARMATURE")
         am.object = arm
         g.parent = arm
         g.matrix_parent_inverse = arm.matrix_world.inverted()
         res["armature"] = arm.name
+    # Record only modifiers this run created and left unapplied. A later rerun
+    # removes this explicit set, never a user modifier based on a name prefix.
+    g[MODIFIERS_KEY] = json.dumps([mod.name for mod in g.modifiers if mod.name.startswith(MOD_PREFIX)])
     if hide_body:
         res["hidden_group"], res["hidden_verts"] = _hide_body(bod, verts, name)
     bpy.context.view_layer.update()

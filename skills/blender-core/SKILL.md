@@ -2,7 +2,7 @@
 name: blender-core
 description: Foundation for any Blender 5.2+ task an agent drives - running bpy via MCP (live) or headless CLI, context overrides, locale-safe node lookup, enum discovery, 5.x API changes, verification. Use first for any Blender, bpy, .blend or 3D-asset request; routes to the specialized blender-* skills.
 license: MIT
-compatibility: Blender 5.2 LTS or newer, verified on 5.3. Optional blender-mcp server for live sessions.
+compatibility: Blender 5.2 LTS or newer, verified on 5.3. An optional MCP server can provide live-session access.
 metadata:
   author: blender-agent-skills
   version: "1.2.0"
@@ -42,12 +42,13 @@ metadata:
 | End-to-end playbooks (prop, character, Roblox, product shot) | `blender-workflow-recipes` |
 
 ## Execute
-**Live (blender-mcp `execute_blender_code`)**: work in small steps and print only what you need. To call a skill script, import it:
+**Live (MCP Python-execution tool)**: work in small steps and print only what you need. Tool names and result handling vary by MCP server. To call a skill script, import it:
 ```python
 import sys, importlib; sys.path.insert(0, r"<skills_dir>/blender-asset-qa/scripts")
 import qa_check; importlib.reload(qa_check); print(qa_check.run(objects=["Chair"]))
 ```
-Each MCP call runs in a **fresh namespace**: re-`import` in every call. That's cheap because modules stay cached in `sys.modules`. `reload` only after editing a script.
+Some MCP servers execute each call in a fresh namespace. Follow the configured server's behavior; re-import the module in each call when needed, and `reload` after editing a script.
+Before importing a script, discover the server's Python-execution capability and check its import/safe-mode policy and result contract. A server's safe mode may reject local script imports or modules used by the operation; do not disable it automatically. Use an available typed MCP tool or the headless route when the script cannot run under that policy. Repo maintainers can consult `docs/blender-mcp-compatibility-review-*.md` in a source checkout; user workflows do not depend on those repo-only research documents.
 **Headless (any agent with a shell)**: this prints only the script's JSON (`@@JSON@@` lines):
 ```
 python <skills_dir>/blender-core/scripts/run_in_blender.py --blend in.blend <script.py> -- --objects Chair --save out.blend
@@ -55,7 +56,7 @@ python <skills_dir>/blender-core/scripts/run_in_blender.py --expr "import bpy; p
 ```
 **Windows + Git Bash**: call `run_in_blender.py` normally, with no `MSYS_NO_PATHCONV=1` prefix and no `cygpath`: it undoes Git Bash's path rewriting itself (`//out.png` → `/out.png`), so `~/.claude/skills/...` paths and `//` blend-relative paths both work. Calling `blender` directly from Git Bash is not covered: write `//out.png` as `//./out.png` there, or go through `run_in_blender.py`.
 **WSL2 + Windows Blender**: `python3`; auto-finds `blender.exe` under Windows `Program Files`, `Steam`, and `%LOCALAPPDATA%` on `/mnt/<drive>`. `BLENDER_EXE` remains an override (`/mnt/c/...` or `C:\...`). WSL paths passed to Windows `blender.exe` are converted with `wslpath`; no user wrapper is needed.
-Raw form: `blender -b in.blend --factory-startup --python-exit-code 1 -P x.py -- args`. Every script here exposes `run(**kw) -> dict` and the same flags after `--`.
+Raw form: `blender -b in.blend --factory-startup --python-exit-code 1 -P x.py -- args`. Skill operation scripts expose a `run(...)` entry point that returns a result dictionary and accept their documented CLI flags after `--`. Core host-side modules (`blender_env.py`, `paths.py`, and this runner) are helpers, not operation scripts.
 **First call in a session**: `scripts/env_report.py`, which returns the version, engines, GPU, add-ons, units, color management and scene counts.
 
 ## Rules
@@ -80,7 +81,7 @@ Raw form: `blender -b in.blend --factory-startup --python-exit-code 1 -P x.py --
 ## Verify (required before saying "done")
 1. Numbers, not adjectives: report tris, objects, materials, dimensions (`ob.dimensions`) and the output files written.
 2. Geometry changed → run `blender-asset-qa` `qa_check.py` (z-fighting, detached parts, non-manifold, flipped normals, scale).
-3. Look at it: MCP `look` (`mode="angles"`, shading `material`/`wireframe`). Headless: `blender-asset-qa/scripts/review_shots.py` renders contact sheets.
+3. Look at it: use an available MCP visual-inspection or screenshot capability when the configured server provides one. Headless: `blender-asset-qa/scripts/review_shots.py` renders contact sheets.
 4. Re-read your own output: confirm that exported files exist and that their size is non-zero.
 
 ## References

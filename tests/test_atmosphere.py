@@ -62,3 +62,21 @@ def test_fog_density_from_visibility_and_moods():
     assert bpy.context.scene.view_settings.look == "AgX - Punchy"
     r = sm.run(time="noon", use_exposure=True, mood="horror")
     assert r["practical_scale"] > 0 and abs(bpy.context.scene.view_settings.exposure - r["exposure"]) < 0.01
+
+
+def test_scene_mood_compositor_groups_are_scene_scoped():
+    sm = skill_module("blender-time-of-day", "scene_mood")
+    scene_a = bpy.context.scene
+    with bpy.context.temp_override(scene=scene_a):
+        group_a = bpy.data.node_groups[sm._grade({"bloom": 0.0, "white_point": 6500, "saturation": 1.0}, 1.0)]
+
+    scene_b = bpy.data.scenes.new("MoodIsolation")
+    with bpy.context.temp_override(scene=scene_b):
+        group_b = bpy.data.node_groups[sm._grade({"bloom": 0.0, "white_point": 6500, "saturation": 1.0}, 1.0)]
+    assert group_a is not group_b
+    assert group_a[sm.WORLD_SCENE_KEY] == scene_a.name
+    assert group_b[sm.WORLD_SCENE_KEY] == scene_b.name
+
+    with bpy.context.temp_override(scene=scene_a):
+        sm._grade({"bloom": 0.5, "white_point": 6500, "saturation": 1.0}, 1.0)
+    assert not any(node.bl_idname == "CompositorNodeGlare" for node in group_b.nodes)

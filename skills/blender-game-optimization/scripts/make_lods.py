@@ -16,6 +16,9 @@ import bpy
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-game-optimization.make_lods"
+
 
 def cleanup(ob, dist=1e-4):
     """Merge by distance, dissolve degenerate, delete loose. Returns removed vert count."""
@@ -35,8 +38,26 @@ def run(objects=None, ratios=None, symmetry=False, do_cleanup=False, rename=Fals
         collection=None, **_):
     bx.object_mode()
     ratios = ratios or [0.5, 0.25, 0.125]
+    if any(not 0.0 < float(ratio) <= 1.0 for ratio in ratios):
+        raise ValueError("every LOD ratio must be greater than 0 and at most 1")
     out = {}
-    for src in bx.objects(objects):
+    sources = bx.objects(objects)
+    if any(src.type != "MESH" for src in sources):
+        raise TypeError("make_lods accepts mesh objects only")
+    bases = [src.name.split("_LOD")[0] for src in sources]
+    if len(set(bases)) != len(bases):
+        raise ValueError("selected source objects produce duplicate LOD name sets; select one base mesh per set")
+    # Check all replacement names before cleaning or renaming any source mesh.
+    conflicts = []
+    for src in sources:
+        base = src.name.split("_LOD")[0]
+        for i in range(1, len(ratios) + 1):
+            old = bpy.data.objects.get(f"{base}_LOD{i}")
+            if old and old.get(OWNER_KEY) != OWNER_VALUE:
+                conflicts.append(old.name)
+    if conflicts:
+        raise ValueError("existing LOD objects are not owned by make_lods: " + ", ".join(conflicts))
+    for src in sources:
         base = src.name.split("_LOD")[0]
         rec = {}
         if do_cleanup:
@@ -54,10 +75,14 @@ def run(objects=None, ratios=None, symmetry=False, do_cleanup=False, rename=Fals
             name = f"{base}_LOD{i}"
             old = bpy.data.objects.get(name)
             if old:
-                bpy.data.objects.remove(old)
+                old_me = old.data if old.type == "MESH" else None
+                bpy.data.objects.remove(old, do_unlink=True)
+                if old_me and old_me.users == 0:
+                    bpy.data.meshes.remove(old_me)
             lod = src.copy()
             lod.data = src.data.copy()
             lod.name = lod.data.name = name
+            lod[OWNER_KEY] = OWNER_VALUE
             for c in [col] if col else src.users_collection:
                 c.objects.link(lod)
             # apply existing modifiers into the copy, then decimate

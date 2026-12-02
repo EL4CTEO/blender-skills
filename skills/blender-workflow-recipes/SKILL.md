@@ -9,7 +9,7 @@ metadata:
 
 # Workflow Recipes
 
-`S` = the skills folder. Every `.py` runs headless via `python S/blender-core/scripts/run_in_blender.py --blend F.blend S/<skill>/scripts/<x>.py -- ...`, or live via MCP import + `run()` (see `blender-core`). **Gate** = stop and fix before continuing. Save after every stage (`--save`).
+`S` = the skills folder. Skill operation scripts run headless via `python S/blender-core/scripts/run_in_blender.py --blend F.blend S/<skill>/scripts/<x>.py -- ...`, or live via an available MCP Python tool that imports the module and calls `run()` (see `blender-core`). Core support modules are not standalone operations. **Gate** = stop and fix before continuing. Save after every stage (`--save`).
 
 ## 1. Game prop, mid-poly (fast, no bake)
 1. Blockout at real scale (`blender-hardsurface-modeling`). Gate: `ob.dimensions` vs reference.
@@ -30,7 +30,7 @@ metadata:
 7. Gate: `look` in material shading (no seams/waviness), then steps 6–7 of recipe 1.
 
 ## 3. Game character (sculpt or AI mesh → animated export)
-1. Source mesh (sculpt / `generate_3d` / scan) at real height, facing -Y, feet on Z=0. Run `qa_check.py --profile render`.
+1. Source mesh (sculpt, scan, or generated asset) at real height, facing -Y, feet on Z=0. Run `qa_check.py --profile render`.
 2. `auto_retopo.py --method quadriflow --tris 20000` (or manual retopo for heroes, keeping the edge flow rules). `uv_pack.py --method min_stretch`.
 3. `bake_maps.py --low Body --high Body_src --maps normal ao basecolor` (basecolor via emission override if the source has colors/materials).
 4. `rigify_build.py --add basic_human --fit Body` → place joints (look xray) → `--metarig META_Body --generate`
@@ -48,7 +48,7 @@ metadata:
 - Upload: Studio `AssetService:CreateAssetAsync` for batches.
 
 ## 5. Cleaning AI-generated / downloaded assets
-1. Import (`import_asset` / `generate_3d` / file). Scale to real size (`world_bounding_box`), origin to the bottom, ground at z=0, `transform_apply`.
+1. Import through an available asset-import capability or Blender's file/import workflow. Use scene/object bounds to scale to real size, place the origin at the bottom, ground at z=0, then `transform_apply`.
 2. `scene_audit.py --fix purge scale` → `qa_check.py --profile game`. Typical findings: non-manifold, duplicate verts, inverted islands, floating debris, z-fighting shells.
 3. Fix: `make_lods.py --cleanup` (merge/degenerate/loose), recalc normals, delete floating debris (or `remesh` via `sculpt_ops.py` for garbage topology), then `auto_retopo.py --method decimate` to budget.
 4. Re-UV if the UVs are fragmented (`uv_pack.py`) and re-bake from the original (`bake_maps.py --high original`).

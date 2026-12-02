@@ -20,9 +20,16 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-texturing.decal"
+
 
 def _material(name, image, color):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat = bpy.data.materials.get(name)
+    if mat and mat.get(OWNER_KEY) != OWNER_VALUE:
+        raise ValueError(f"material {name!r} exists and is not owned by decal.py; choose another --name")
+    mat = mat or bpy.data.materials.new(name)
+    mat[OWNER_KEY] = OWNER_VALUE
     nt = mat.node_tree
     bsdf = bx.node(nt, "BSDF_PRINCIPLED")
     bsdf.inputs["Roughness"].default_value = 0.5
@@ -86,9 +93,22 @@ def run(target=None, at=None, image=None, color=(0.8, 0.8, 0.8), size=0.5, rotat
     if img and img.size[0] and img.size[1]:
         h = size * img.size[1] / img.size[0]
     name = name or "DC_" + (os.path.splitext(os.path.basename(image))[0] if image else "Decal")
+    material_name = "M_" + name
+    existing_material = bpy.data.materials.get(material_name)
+    if existing_material and existing_material.get(OWNER_KEY) != OWNER_VALUE:
+        raise ValueError(f"material {material_name!r} exists and is not owned by decal.py; choose another --name")
+    old = bpy.data.objects.get(name)
+    if old and old.get(OWNER_KEY) != OWNER_VALUE:
+        raise ValueError(f"object {name!r} exists and is not owned by decal.py; choose another --name")
+    if old:
+        old_me = old.data if old.type == "MESH" else None
+        bpy.data.objects.remove(old, do_unlink=True)
+        if old_me and old_me.users == 0:
+            bpy.data.meshes.remove(old_me)
     me = bpy.data.meshes.new(name)
     _grid(me, subdiv, w, h)
     ob = bpy.data.objects.new(name, me)
+    ob[OWNER_KEY] = OWNER_VALUE
     bpy.context.scene.collection.objects.link(ob)
     # orient +Z to the surface normal, spin about it, sit `offset` above the surface
     rot = nrm.to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Rotation(math.radians(rotation), 4, "Z")
@@ -97,7 +117,7 @@ def run(target=None, at=None, image=None, color=(0.8, 0.8, 0.8), size=0.5, rotat
     sw.target, sw.wrap_method, sw.wrap_mode, sw.offset = tgt, "PROJECT", "ABOVE_SURFACE", offset
     sw.use_project_z, sw.use_negative_direction, sw.use_positive_direction = True, True, True
     sw.project_limit = max(w, h)  # don't jump to far faces behind the target
-    me.materials.append(_material("M_" + name, img, color))
+    me.materials.append(_material(material_name, img, color))
     ob.visible_shadow = False
     ob.parent = tgt
     ob.matrix_parent_inverse = tgt.matrix_world.inverted()

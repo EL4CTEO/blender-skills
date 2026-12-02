@@ -20,18 +20,21 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
 PREFIX = "ENV_Storm_"
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-weather-fx.lightning"
+OWNER_SCENE_KEY = "blender_agent_skills_owner_scene"
 
 
-def _clear():
-    for o in [o for o in bpy.data.objects if o.name.startswith(PREFIX)]:
+def _clear(scene):
+    for o in [o for o in bpy.data.objects if o.get(OWNER_KEY) == OWNER_VALUE
+              and o.get(OWNER_SCENE_KEY) == scene.name]:
         data = o.data
-        bpy.data.objects.remove(o)
+        bpy.data.objects.remove(o, do_unlink=True)
         for coll in (bpy.data.lights, bpy.data.curves):
             if data is not None and data.name in coll and coll[data.name].users == 0:
                 coll.remove(coll[data.name])
                 break
-    m = bpy.data.materials.get(PREFIX + "Bolt")
-    if m:
+    for m in [m for m in bpy.data.materials if m.get(OWNER_KEY) == OWNER_VALUE and m.users == 0]:
         bpy.data.materials.remove(m)
 
 
@@ -61,6 +64,8 @@ def _curve(name, polylines, radii, mat, col):
             sp.points[i].radius = r * taper
     cu.materials.append(mat)
     ob = bpy.data.objects.new(name, cu)
+    ob[OWNER_KEY] = OWNER_VALUE
+    ob[OWNER_SCENE_KEY] = bpy.context.scene.name
     ob.visible_shadow = False
     col.objects.link(ob)
     return ob
@@ -94,7 +99,7 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
         span = max(sc.frame_end - sc.frame_start - 12, 1)
         starts = sorted(sc.frame_start + 4 + int(span * (i + rng.uniform(0.2, 0.8)) / flashes) for i in range(flashes))
     env = _envelope(rng, starts, strokes, fps)
-    _clear()
+    _clear(sc)
     col = bpy.data.collections.get("ENV_Weather") or bpy.data.collections.new("ENV_Weather")
     if col.name not in sc.collection.children:
         sc.collection.children.link(col)
@@ -115,6 +120,8 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
     ld = bpy.data.lights.new(PREFIX + "Flash", "SUN")
     ld.color, ld.angle = (0.78, 0.84, 1.0), math.radians(12)
     lo = bpy.data.objects.new(PREFIX + "Flash", ld)
+    lo[OWNER_KEY] = OWNER_VALUE
+    lo[OWNER_SCENE_KEY] = sc.name
     to_strike = (strike + Vector((0, 0, height * 0.6))).normalized()
     lo.rotation_euler = (-to_strike).to_track_quat("-Z", "Y").to_euler()
     col.objects.link(lo)
@@ -129,6 +136,7 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
                "peak_strength": round(base, 3), "strike": bx.r(list(strike), 1)}
         if bolt:
             mat = bpy.data.materials.new(PREFIX + "Bolt")
+            mat[OWNER_KEY] = OWNER_VALUE
             nt = mat.node_tree
             nt.nodes.clear()
             em = nt.nodes.new("ShaderNodeEmission")
@@ -155,6 +163,9 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
         if sky and w and w.node_tree:
             bg = bx.node(w.node_tree, "BACKGROUND")
             if bg is not None and not bg.inputs["Strength"].is_linked:
+                # This edits the active world's animation data. Keep the initial value and
+                # add keys only to the requested frames; callers should use a dedicated world
+                # when the scene's world animation is user-authored.
                 s0 = bg.inputs["Strength"].default_value
                 for f, v in env.items():
                     bg.inputs["Strength"].default_value = s0 * (1 + 3 * v * strength)

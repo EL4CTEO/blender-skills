@@ -1,4 +1,5 @@
 import os
+from unittest import mock
 
 import bpy
 import fixtures as fx
@@ -22,6 +23,24 @@ def test_scene_audit_flags_and_fixes():
     r = m.run(fix=["purge", "scale"])
     assert tuple(a.scale) == (1, 1, 1) and all(abs(x - y) < 1e-5 for x, y in zip(a.dimensions, dims))
     assert "Orphan" not in bpy.data.materials
+
+
+def test_scene_audit_read_only_does_not_request_mode_change():
+    m = skill_module("blender-scene-setup", "scene_audit")
+    with mock.patch.object(m.bx, "object_mode", side_effect=AssertionError("read-only audit must preserve mode")):
+        result = m.run()
+    assert result["ok"] and result["fixed"] == []
+
+
+def test_scene_audit_rejects_unknown_fix_before_processing():
+    m = skill_module("blender-scene-setup", "scene_audit")
+    orphan = bpy.data.materials.new("KeepOrphan")
+    try:
+        m.run(fix=["purge", "typo"])
+        raise AssertionError("unknown fix was not rejected")
+    except ValueError as e:
+        assert "typo" in str(e)
+    assert bpy.data.materials.get(orphan.name) is orphan
 
 
 def test_collection_exporter_snippet():

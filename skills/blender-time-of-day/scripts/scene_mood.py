@@ -23,6 +23,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
 PREFIX, COLL, WORLD, GRADE = "ENV_", "ENV_Mood", "ENV_World", "ENV_Grade"
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-time-of-day.scene_mood"
+WORLD_SCENE_KEY = "blender_agent_skills_owner_scene"
 K_SKY = 0.0285  # sky model -> scene units: noon sun ~4 W/m2, grey card ~0.18 at exposure 0
 LUM = (0.2126, 0.7152, 0.0722)
 
@@ -93,7 +96,7 @@ def _sun_dir(el, heading):
 
 def _scene_bounds():
     pts = [o.matrix_world @ Vector(c) for o in bpy.context.scene.objects
-           if o.type in {"MESH", "CURVES", "CURVE"} and not o.name.startswith(PREFIX) and o.visible_get()
+           if o.type in {"MESH", "CURVES", "CURVE"} and o.get(OWNER_KEY) != OWNER_VALUE and o.visible_get()
            for c in o.bound_box]
     if not pts:
         return Vector((-5, -5, 0)), Vector((5, 5, 3))
@@ -102,23 +105,28 @@ def _scene_bounds():
     return lo, hi
 
 
-def _clear():
-    for o in [o for o in bpy.data.objects if o.name.startswith(PREFIX + "Mood_")]:
+def _clear(scene):
+    for o in [o for o in bpy.data.objects if o.get(OWNER_KEY) == OWNER_VALUE
+              and o.get(WORLD_SCENE_KEY) == scene.name]:
         data = o.data
-        bpy.data.objects.remove(o)
+        bpy.data.objects.remove(o, do_unlink=True)
         if data is not None and data.users == 0:
             for coll in (bpy.data.lights, bpy.data.meshes):
                 if data.name in coll and coll[data.name] == data:
                     coll.remove(data)
                     break
-    for m in [m for m in bpy.data.materials if m.name.startswith(PREFIX + "Mood_")]:
+    for m in [m for m in bpy.data.materials if m.get(OWNER_KEY) == OWNER_VALUE and m.users == 0]:
         bpy.data.materials.remove(m)
 
 
 def _coll():
-    col = bpy.data.collections.get(COLL)
-    if col is None:
-        col = bpy.data.collections.new(COLL)
+    scene = bpy.context.scene
+    col = next((collection for collection in bpy.data.collections
+                if collection.get(OWNER_KEY) == OWNER_VALUE
+                and collection.get(WORLD_SCENE_KEY) == scene.name), None)
+    col = col or bpy.data.collections.new(COLL)
+    col[OWNER_KEY] = OWNER_VALUE
+    col[WORLD_SCENE_KEY] = scene.name
     if col.name not in bpy.context.scene.collection.children:
         bpy.context.scene.collection.children.link(col)
     return col
@@ -130,6 +138,8 @@ def _light(col, name, kind, energy, color, direction=None, loc=None, target=None
     for k, v in kw.items():
         setattr(ld, k, v)
     ob = bpy.data.objects.new(PREFIX + "Mood_" + name, ld)
+    ob[OWNER_KEY] = OWNER_VALUE
+    ob[WORLD_SCENE_KEY] = bpy.context.scene.name
     if direction is not None:  # sun: local -Z points away from the light direction
         ob.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
     if loc is not None:
@@ -173,14 +183,19 @@ def _mix_rgb(nt, fac, a, b, blend="MIX"):
 
 def _world(p, mult):
     """Build ENV_World. Returns horizontal ambient irradiance (luminance, scene units)."""
-    w = bpy.data.worlds.get(WORLD) or bpy.data.worlds.new(WORLD)
+    scene = bpy.context.scene
+    w = next((world for world in bpy.data.worlds if world.get(OWNER_KEY) == OWNER_VALUE
+              and world.get(WORLD_SCENE_KEY) == scene.name), None)
+    w = w or bpy.data.worlds.new(WORLD)
+    w[OWNER_KEY] = OWNER_VALUE
+    w[WORLD_SCENE_KEY] = scene.name
     w.use_nodes = True
     nt = w.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
     bg = nt.nodes.new("ShaderNodeBackground")
     nt.links.new(bg.outputs[0], out.inputs["Surface"])
-    bpy.context.scene.world = w
+    scene.world = w
     ambient = 0.0
     if p["underwater"]:
         col = tuple(c * 0.02 * mult for c in p["fog_color"])
@@ -264,9 +279,12 @@ def _fog(p, col, lo, a, b):
     vs = [(x, y, z) for x in (a.x, b.x) for y in (a.y, b.y) for z in (a.z, b.z)]
     me.from_pydata(vs, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
     ob = bpy.data.objects.new(PREFIX + "Mood_Fog", me)
+    ob[OWNER_KEY] = OWNER_VALUE
+    ob[WORLD_SCENE_KEY] = bpy.context.scene.name
     col.objects.link(ob)
     ob.display_type = "BOUNDS"
     mat = bpy.data.materials.new(PREFIX + "Mood_Fog")
+    mat[OWNER_KEY] = OWNER_VALUE
     me.materials.append(mat)
     nt = mat.node_tree
     nt.nodes.clear()
@@ -292,9 +310,14 @@ def _fog(p, col, lo, a, b):
 def _grade(p, ev_to_threshold):
     sc = bpy.context.scene
     cur = sc.compositing_node_group
-    if cur is not None and cur.name != GRADE:
+    if cur is not None and (cur.name != GRADE or cur.get(OWNER_KEY) != OWNER_VALUE):
         return "kept existing compositor tree"
-    ng = bpy.data.node_groups.get(GRADE) or bpy.data.node_groups.new(GRADE, "CompositorNodeTree")
+    ng = next((group for group in bpy.data.node_groups if group.get(OWNER_KEY) == OWNER_VALUE
+               and group.get(WORLD_SCENE_KEY) == sc.name
+               and group.bl_idname == "CompositorNodeTree"), None)
+    ng = ng or bpy.data.node_groups.new(GRADE, "CompositorNodeTree")
+    ng[OWNER_KEY] = OWNER_VALUE
+    ng[WORLD_SCENE_KEY] = sc.name
     ng.nodes.clear()
     ng.interface.clear()
     ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
@@ -369,7 +392,7 @@ def run(time=None, mood="none", elevation=None, heading=None, overcast=0.0, fog_
             yaw = math.degrees(math.atan2(f.x, f.y))
         p["heading"] = (yaw + 135.0) % 360
     p["fog_far"] = max(extent * 4, 200.0)
-    _clear()
+    _clear(sc)
     col = _coll()
     res = {"ok": True, "time": p["time"], "mood": mood, "heading": round(p["heading"], 1)}
     warnings = []

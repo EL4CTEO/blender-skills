@@ -32,6 +32,8 @@ XF_CHANNEL = 3
 TITLE_CHANNEL = 4
 CLIP_AUDIO_OFFSET = 5  # movie audio sits at clip channel + 5 (6/7)
 MUSIC_CHANNEL = 8
+OWNER_SCENE_KEY = "blender_agent_skills.vse_edit"
+OWNER_STRIPS_KEY = "blender_agent_skills.vse_edit_strips"
 
 
 def _frames(path):
@@ -66,9 +68,22 @@ def _add_clip(sed, path, channel, start, fps, still_seconds):
         st.right_handle = start + max(1, round(still_seconds * fps))
     else:
         raise ValueError(f"unsupported clip: {path}")
-    if not os.path.exists(frames[0] if frames else p):
-        raise FileNotFoundError(path)
     return st, sound
+
+
+def _validate_source(path, *, audio=False):
+    p = bpy.path.abspath(path)
+    if audio:
+        if not os.path.isfile(p):
+            raise FileNotFoundError(path)
+        return
+    frames = _frames(path)
+    if frames:
+        return
+    if not p.lower().endswith(MOVIE + IMAGE):
+        raise ValueError(f"unsupported clip: {path}")
+    if not os.path.isfile(p):
+        raise FileNotFoundError(path)
 
 
 def _output(sc, out):
@@ -91,21 +106,34 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
         title_seconds=3.0, audio=None, audio_fade=1.0, out=None, render=False, scene="Edit", **_):
     if not clips:
         raise ValueError("--clips is required")
+    # Validate every input before creating the target scene or changing any scene settings.
+    for clip in clips:
+        _validate_source(clip)
+    if audio:
+        _validate_source(audio, audio=True)
     sc = bpy.data.scenes.get(scene) or bpy.data.scenes.new(scene)
+    sed = sc.sequence_editor_create()
+    owned_names = set(sc.get(OWNER_STRIPS_KEY, []))
+    foreign = [strip.name for strip in sed.strips if strip.name not in owned_names]
+    if foreign:
+        raise RuntimeError(f"scene {scene!r} contains strips not owned by vse_edit: {foreign[:8]}; use another --scene to preserve them")
     sc.render.fps, sc.render.fps_base = int(fps), 1.0
     sc.render.resolution_x, sc.render.resolution_y = resolution
     sc.render.resolution_percentage = 100
     sc.render.use_sequencer = True
     sc.view_settings.view_transform = "Standard"  # editorial: footage passes through (AgX would grade it)
     sc.view_settings.look = "None"
-    sed = sc.sequence_editor_create()
-    for nm in [s.name for s in sed.strips]:  # removing a clip also removes its crossfade
+    for nm in list(owned_names):  # only remove strips recorded as this script's previous output
         if nm in sed.strips:
             sed.strips.remove(sed.strips[nm])
+    made = []
     placed, start, prev = [], 1, None
     for i, c in enumerate(clips):
         ch = CLIP_CHANNELS[i % 2]
         st, snd = _add_clip(sed, c, ch, start, fps, still_seconds)
+        made.append(st.name)
+        if snd:
+            made.append(snd.name)
         info = {"name": st.name, "start": st.left_handle, "end": st.right_handle}
         if prev is not None and crossfade > 0:
             xf = min(crossfade, prev.right_handle - prev.left_handle - 1, st.right_handle - st.left_handle - 1)
@@ -114,7 +142,8 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
                 st.frame_start += shift
                 if snd:
                     snd.frame_start += shift
-                sed.strips.new_effect(f"XF_{i}", "CROSS", XF_CHANNEL, st.left_handle, length=xf, input1=prev, input2=st)
+                effect = sed.strips.new_effect(f"XF_{i}", "CROSS", XF_CHANNEL, st.left_handle, length=xf, input1=prev, input2=st)
+                made.append(effect.name)
                 info.update(start=st.left_handle, end=st.right_handle, crossfade=xf)
         placed.append(info)
         prev, start = st, st.right_handle
@@ -122,12 +151,14 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
     sc.frame_start, sc.frame_end = 1, end
     if title:
         t = sed.strips.new_effect("Title", "TEXT", TITLE_CHANNEL, 1, length=max(1, round(title_seconds * fps)))
+        made.append(t.name)
         t.text, t.font_size = title, max(24, resolution[1] * 0.07)
         t.location, t.alignment_x, t.anchor_x = (0.5, 0.15), "CENTER", "CENTER"  # lower third
         t.use_shadow = True
         t.blend_type = "ALPHA_OVER"
     if audio:
         a = sed.strips.new_sound("Music", bpy.path.abspath(audio), MUSIC_CHANNEL, 1)
+        made.append(a.name)
         if a.right_handle > end + 1:
             a.right_handle = end + 1
         fade = max(1, round(audio_fade * fps))
@@ -138,6 +169,8 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
         a.volume = 1.0
     res = {"ok": True, "scene": sc.name, "clips": placed, "frame_end": end, "fps": int(fps),
            "duration_s": round(end / fps, 3), "strips": len(sed.strips)}
+    sc[OWNER_SCENE_KEY] = True
+    sc[OWNER_STRIPS_KEY] = made
     ws = getattr(bpy.context, "workspace", None)
     if ws is not None and hasattr(ws, "sequencer_scene"):
         ws.sequencer_scene = sc  # 5.0+: the VSE shows the workspace's sequencer scene

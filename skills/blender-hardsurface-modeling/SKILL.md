@@ -26,6 +26,8 @@ The execution model is in `blender-core`. Run `blender-asset-qa` after every mod
 5. **Shading check**: smooth shading + Weighted Normal (keep sharp). There must be no gradients across flat faces. View with a matcap or `look` in `solid` shading.
 6. **QA** with `blender-asset-qa`, then apply the stack only on an export copy (`--apply`), keeping the editable source.
 
+`apply_stack.py` replaces only modifiers recorded as its prior outputs; user modifiers named `HS_*` are preserved. `--apply` is destructive to mesh topology, so save a copy before applying. The stack leaves the source mesh's `sharp_face` attribute intact.
+
 ## Stack rules
 - **Booleans**: put cutters in a `Cutters` collection with display `WIRE` and `hide_render=True`. Solver: `EXACT` (robust default), `MANIFOLD` (much faster, but inputs must be closed manifold), `FLOAT` (legacy fast, fragile with coplanar faces). With many cutters, use `operand_type="COLLECTION"`.
 - Avoid coplanar boolean faces: extend cutters slightly past the surface. They also cause z-fighting.

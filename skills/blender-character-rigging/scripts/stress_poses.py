@@ -10,6 +10,7 @@ Usage:
   MCP: import stress_poses; print(stress_poses.run(armature="RIG"))
 """
 import math
+import json
 import os
 import re
 import sys
@@ -28,6 +29,40 @@ ROLES = {  # role -> regex (searched in order of preference: fk controls first)
     "spine": r"^(torso|spine_fk\.001|spine\.002|spine_02|spine2|uppertorso|mixamorig:spine1)$",
     "head": r"^(head|mixamorig:head)$",
 }
+OWNER_KEY = "blender_agent_skills_owner"
+OWNER_VALUE = "blender-character-rigging.stress_poses"
+STATE_KEY = "blender_agent_skills.stress_poses_state"
+
+
+def _restore_state(arm, state):
+    ad = arm.animation_data
+    if ad:
+        ad.action = bpy.data.actions.get(state.get("action")) if state.get("action") else None
+    for name, matrix in state.get("pose_basis", {}).items():
+        pb = arm.pose.bones.get(name)
+        if pb:
+            pb.matrix_basis = Matrix(matrix)
+    for name, props in state.get("custom_props", {}).items():
+        pb = arm.pose.bones.get(name)
+        if pb:
+            for key, value in props.items():
+                if key in pb:
+                    pb[key] = value
+    sc = bpy.context.scene
+    sc.frame_start = state.get("frame_start", sc.frame_start)
+    sc.frame_end = state.get("frame_end", sc.frame_end)
+    sc.frame_set(state.get("frame_current", sc.frame_current))
+
+
+def _capture_state(arm):
+    return {
+        "action": arm.animation_data.action.name if arm.animation_data and arm.animation_data.action else None,
+        "frame_start": bpy.context.scene.frame_start,
+        "frame_end": bpy.context.scene.frame_end,
+        "frame_current": bpy.context.scene.frame_current,
+        "pose_basis": {pb.name: [list(row) for row in pb.matrix_basis] for pb in arm.pose.bones},
+        "custom_props": {pb.name: {"IK_FK": pb["IK_FK"]} for pb in arm.pose.bones if "IK_FK" in pb.keys()},
+    }
 
 
 def _side(name):
@@ -77,21 +112,42 @@ POSES = {  # frame -> list of (role, side, world axis, degrees); L side is +X wh
 def run(armature=None, clear=False, **_):
     bx.object_mode()
     arm = bx.resolve_object(armature)
-    act = bpy.data.actions.get("QA_Stress")
+    act_name = f"QA_Stress|{arm.name}"
+    act = bpy.data.actions.get(act_name)
+    if act and act.get(OWNER_KEY) != OWNER_VALUE:
+        raise ValueError(f"action {act_name!r} exists and is not owned by stress_poses.py")
     if clear:
+        state = None
+        if arm.get(STATE_KEY):
+            try:
+                state = json.loads(arm[STATE_KEY])
+            except (TypeError, ValueError):
+                raise ValueError("saved stress_poses state is invalid; refusing to reset the rig")
+        if state:
+            _restore_state(arm, state)
+            del arm[STATE_KEY]
         if act:
             bpy.data.actions.remove(act)
-        for pb in arm.pose.bones:
-            pb.matrix_basis = Matrix()
         return {"ok": True, "cleared": True}
+    raw_state = arm.get(STATE_KEY)
+    if raw_state:
+        try:
+            state = json.loads(raw_state)
+        except (TypeError, ValueError):
+            raise ValueError("saved stress_poses state is invalid; refusing to overwrite it")
+        _restore_state(arm, state)
+    else:
+        state = _capture_state(arm)
+        arm[STATE_KEY] = json.dumps(state)
+    if act:
+        bpy.data.actions.remove(act)
     for pb in arm.pose.bones:  # Rigify: switch limbs to FK so FK controls drive the pose
         for k in ("IK_FK",):
             if k in pb.keys():
                 pb[k] = 1.0
-    if act:
-        bpy.data.actions.remove(act)
     arm.animation_data_create()
-    act = bpy.data.actions.new("QA_Stress")
+    act = bpy.data.actions.new(act_name)
+    act[OWNER_KEY] = OWNER_VALUE
     arm.animation_data.action = act
     found = {}
     bx.select_only([arm])
@@ -117,6 +173,9 @@ def run(armature=None, clear=False, **_):
     missing = [k for k, v in found.items() if v is None]
     if len(missing) == len(found):
         bpy.data.actions.remove(act)
+        _restore_state(arm, state)
+        if STATE_KEY in arm:
+            del arm[STATE_KEY]
         raise ValueError("no limb/spine bones recognised (Rigify, Mixamo, UE, Roblox R15 or .L/.R names); "
                          "rename bones or pose manually")
     return {"ok": True, "action": act.name, "frames": list(POSES), "bones_used": found,

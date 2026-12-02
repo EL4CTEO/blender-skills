@@ -16,10 +16,12 @@ The execution model is in `blender-core` (`run_in_blender.py` finds Blender and 
 blender -b -P scripts/batch_process.py -- --in "assets/**/*.fbx" --op convert --to glb --out export/
 blender -b -P scripts/batch_process.py -- --in library/ --op report                      # inventory JSON lines
 blender -b -P scripts/batch_process.py -- --in "src/*.blend" --op script \
-    --script ../blender-asset-qa/scripts/qa_check.py --kwargs '{"profile":"game"}'       # QA a whole library
-blender -b -P scripts/batch_process.py -- --in src/ --op script --script ../blender-game-optimization/scripts/make_lods.py \
-    --kwargs '{"rename":true}' --save-to processed/                                      # LODs for every file
+    --script "$SKILLS_DIR/blender-asset-qa/scripts/qa_check.py" --kwargs '{"profile":"game"}' # QA a whole library
+blender -b -P scripts/batch_process.py -- --in src/ --op script --script "$SKILLS_DIR/blender-game-optimization/scripts/make_lods.py" \
+    --kwargs '{"rename":true}' --save-to processed/ # LODs for every file
 ```
+Set `SKILLS_DIR` to the installed skills root (for example `~/.agents/skills`, `~/.claude/skills`, or the project-level skills directory). These examples intentionally call sibling skills; when installing a subset, install the named dependency or choose a script that is already available. `batch_process.py` accepts an explicit script path and does not discover or install skills itself.
+
 Each file is streamed as one JSON line with `ok`, timing and results. Failures don't stop the batch, and the summary lists them. **Parallel**: start N processes with `--shard 0/N` … `--shard N-1/N` (Blender uses one core for Python, so processes scale with CPU/GPU count).
 
 ## Headless CLI essentials
@@ -50,7 +52,7 @@ Environment variables: `BLENDER_USER_SCRIPTS`, `BLENDER_USER_EXTENSIONS`, `BLEND
 ## Robustness rules
 - One task per process where possible. Long Blender sessions leak (images, undo). `batch_process.py` reuses the process but resets with `read_factory_settings(use_empty=True)` / `open_mainfile`.
 - Never write into the source folder by default. Use separate `--out`/`--save-to`, and write with `copy=True`.
-- Make scripts idempotent: re-running replaces their own outputs (named prefixes, `exist_ok`).
+- Operation scripts declare repeat behavior (`read-only`, `replace`, `update`, or `additive`). Repeated `replace`/`update` calls must not accumulate generated scene data; additive operations must explain how to name and remove each result. Never delete unrelated user data by prefix alone.
 - Log JSON, not prose: one object per file/job, so agents and CI can parse it cheaply.
 - Pin the Blender version (5.2 LTS, or 5.3) for a project. Record `bpy.app.version_string` + hash (`bpy.app.build_hash`) in the outputs.
 - Paths: `bpy.path.abspath("//x")` is relative to the **opened** .blend. In headless batches use absolute paths, or set them after `open_mainfile`.

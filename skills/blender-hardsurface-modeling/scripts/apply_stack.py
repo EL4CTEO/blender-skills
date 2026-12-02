@@ -14,6 +14,7 @@ Usage:
 import math
 import os
 import sys
+import json
 
 import bpy
 
@@ -21,12 +22,15 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
 PREFIX = "HS_"  # our modifiers; re-running replaces them
+OWNER_KEY = "blender_agent_skills.hardsurface_modifiers"
 
 
-def _smooth_faces(me):
-    a = me.attributes.get("sharp_face")
-    if a:
-        me.attributes.remove(a)
+def _owned_names(ob):
+    try:
+        value = json.loads(ob.get(OWNER_KEY, "[]"))
+        return set(value) if isinstance(value, list) and all(isinstance(v, str) for v in value) else set()
+    except (TypeError, ValueError):
+        return set()
 
 
 def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, cutters=None,
@@ -42,15 +46,17 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
     for ob in obs:
         if ob in cut_obs:
             continue
-        for m in [m for m in ob.modifiers if m.name.startswith(PREFIX)]:
+        for m in [m for m in ob.modifiers if m.name in _owned_names(ob)]:
             ob.modifiers.remove(m)
-        _smooth_faces(ob.data)  # harden normals / weighted normals need smooth shading
+        made = []
         w = width or max(ob.dimensions) * 0.01 / max(max(ob.scale), 1e-6)
         for c in cut_obs:
             b = ob.modifiers.new(f"{PREFIX}Bool_{c.name}", "BOOLEAN")
+            made.append(b.name)
             b.object, b.operation = c, operation
             bx.set_enum(b, "solver", solver)
         bev = ob.modifiers.new(f"{PREFIX}Bevel", "BEVEL")
+        made.append(bev.name)
         bev.width = w
         bev.limit_method = "ANGLE"
         bev.angle_limit = math.radians(angle)
@@ -59,20 +65,24 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
         if preset == "subd":
             bev.segments = segments or 1
             sub = ob.modifiers.new(f"{PREFIX}Subd", "SUBSURF")
+            made.append(sub.name)
             sub.levels, sub.render_levels = 2, 2
             with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob],
                                            selected_editable_objects=[ob]):
                 bpy.ops.object.shade_auto_smooth(angle=math.radians(angle))
             sba = ob.modifiers[-1]
             sba.name = f"{PREFIX}SmoothByAngle"
+            made.append(sba.name)
         else:
             bev.segments = segments or (3 if preset == "midpoly" else 4)
             bev.profile = 0.5
             bev.harden_normals = True
             wn = ob.modifiers.new(f"{PREFIX}WeightedNormal", "WEIGHTED_NORMAL")
+            made.append(wn.name)
             wn.mode, wn.weight, wn.keep_sharp = "FACE_AREA", 50, True
         if triangulate:
             t = ob.modifiers.new(f"{PREFIX}Triangulate", "TRIANGULATE")
+            made.append(t.name)
             t.keep_custom_normals = True
             t.quad_method, t.ngon_method = "BEAUTY", "BEAUTY"
         before = bx.mesh_tris(ob, evaluated=False)
@@ -82,11 +92,14 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
             applied.append("SKIPPED: mesh has shape keys (stack left live; apply after baking/removing keys)")
         elif apply:
             # names first: a modifier struct is freed once applied (reading it after = garbage/crash)
-            for name in [m.name for m in ob.modifiers if m.name.startswith(PREFIX)]:
+            for name in list(made):
                 with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob],
                                                selected_editable_objects=[ob]):
                     res = bpy.ops.object.modifier_apply(modifier=name, single_user=True)
                 applied.append(name if res == {"FINISHED"} else f"FAILED:{name}")
+                if res == {"FINISHED"}:
+                    made.remove(name)
+        ob[OWNER_KEY] = json.dumps([name for name in made if ob.modifiers.get(name)])
         report[ob.name] = {"bevel_width": round(w, 5), "tris_base": before, "tris_final": after,
                            "stack": [m.name for m in ob.modifiers], "applied": applied}
     return {"ok": True, "preset": preset, "objects": report}

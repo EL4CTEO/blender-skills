@@ -12,7 +12,7 @@ metadata:
 The execution model and verification steps are in `blender-core`.
 
 ## Procedure
-1. Run `scripts/scene_audit.py` (add `--fix purge scale paths` only on files you own). It reports units, unapplied/negative scale, default names, objects in the scene root, missing images, orphans and far-off origins.
+1. Run `scripts/scene_audit.py`. It reports units, unapplied/negative scale, default names, objects in the scene root, missing images, orphans and far-off origins. `purge` removes orphan datablocks across the whole file; review and back up first. In a live session it additionally requires `--allow-live-purge` / `allow_live_purge=True`.
 2. Set units: Metric, Unit Scale **1.0**, Length meters. Keep 1.0 even for Unreal/Roblox, because exporters handle the conversion (see `blender-export-pipelines`).
 3. Build the collection layout (below). Every object must be in a named collection, never the scene root.
 4. Name everything with the conventions below. Rename after every duplicate or join so no `.001` suffixes remain.
