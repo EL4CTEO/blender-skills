@@ -2,6 +2,7 @@
 Install blender-agent-skills for your AI agent(s) on Windows.
   .\install\install.ps1 [-Agent claude,agents,codex,opencode,gemini,copilot,cursor,all,auto]
                         [-Scope user|project] [-Project DIR] [-Link] [-Uninstall] [-Skills a,b]
+  & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/install/install.ps1'))) -Agent codex
 Defaults: -Agent claude,agents  -Scope user  (copies; -Link makes junctions, no admin needed)
 "agents" = ~/.agents/skills, read by Codex, OpenCode, Gemini CLI, GitHub Copilot and Cursor.
 "auto" detects OpenCode/Claude/Codex/Cursor/Gemini/Copilot from env/project dirs; falls back to agents.
@@ -15,10 +16,73 @@ param(
     [string[]]$Skills = @()
 )
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $PSScriptRoot
+$ScriptRoot = $PSScriptRoot
+$Root = if ($ScriptRoot) { Split-Path -Parent $ScriptRoot } else { $null }
+if (-not $Root -or -not (Test-Path (Join-Path $Root "skills")) -or -not (Test-Path (Join-Path $Root "agents.json"))) {
+    $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("blender-skills-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $tempRoot | Out-Null
+    try {
+        $archive = Join-Path $tempRoot "source.zip"
+        $extract = Join-Path $tempRoot "source"
+        $ProgressPreference = "SilentlyContinue"
+        Invoke-WebRequest -Uri "https://github.com/EL4CTEO/blender-skills/archive/refs/heads/main.zip" -OutFile $archive
+        Expand-Archive -LiteralPath $archive -DestinationPath $extract
+        $checkout = Get-ChildItem -LiteralPath $extract -Directory | Where-Object {
+            (Test-Path (Join-Path $_.FullName "skills")) -and (Test-Path (Join-Path $_.FullName "agents.json"))
+        } | Select-Object -First 1
+        if (-not $checkout) { throw "Downloaded archive does not contain a Blender Skills checkout." }
+
+        # Forward only caller-supplied options so installer defaults stay intact.
+        $forward = @{}
+        foreach ($name in @("Agent", "Scope", "Project", "Link", "Uninstall", "Skills")) {
+            if ($PSBoundParameters.ContainsKey($name)) { $forward[$name] = $PSBoundParameters[$name] }
+        }
+        & (Join-Path $checkout.FullName "install\install.ps1") @forward
+    }
+    finally {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    return
+}
 . (Join-Path $PSScriptRoot "agents.ps1")
+$Root = Split-Path -Parent $PSScriptRoot
 if ($PSBoundParameters.ContainsKey("Project")) { $Scope = "project" }
 if (-not $Agent.Count) { $Agent = $script:AgentsDefault }
+
+function Test-LegacyCopy([string]$Target, [string]$Source) {
+    try {
+        $srcFiles = Get-ChildItem -LiteralPath $Source -File -Recurse | Where-Object {
+            $_.Name -ne ".blender-agent-skills-managed" -and $_.Extension -ne ".pyc" -and $_.FullName -notmatch '[\\/]__pycache__([\\/]|$)'
+        }
+        $dstFiles = Get-ChildItem -LiteralPath $Target -File -Recurse | Where-Object {
+            $_.Name -ne ".blender-agent-skills-managed" -and $_.Extension -ne ".pyc" -and $_.FullName -notmatch '[\\/]__pycache__([\\/]|$)'
+        }
+        if (@($srcFiles).Count -ne @($dstFiles).Count) { return $false }
+        $sourceHashes = @{}
+        foreach ($file in $srcFiles) {
+            $rel = $file.FullName.Substring($Source.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+            $sourceHashes[$rel] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        }
+        foreach ($file in $dstFiles) {
+            $rel = $file.FullName.Substring($Target.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+            if (-not $sourceHashes.ContainsKey($rel) -or $sourceHashes[$rel] -ne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) { return $false }
+        }
+        return $true
+    } catch { return $false }
+}
+
+function Test-ManagedTarget([string]$Target, [string]$Source) {
+    $item = Get-Item -LiteralPath $Target -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return $false }
+    if ($item.LinkType -in @("Junction", "SymbolicLink")) {
+        $linkTarget = @($item.Target)[0]
+        if ($linkTarget -and [IO.Path]::GetFullPath($linkTarget) -eq [IO.Path]::GetFullPath($Source)) { return $true }
+    }
+    $marker = Join-Path $Target ".blender-agent-skills-managed"
+    return ((Test-Path -LiteralPath $marker) -and
+        ((Get-Content -Raw -LiteralPath $marker).Trim() -eq "@el4cteo/blender-skills")) -or
+        (Test-LegacyCopy $Target $Source)
+}
 
 function Get-DetectedAgents([string]$RootPath) {
     $h = $HOME
@@ -56,6 +120,11 @@ foreach ($a in $Agent) {
     }
 }
 
+$availableSkills = @(Get-ChildItem -Directory (Join-Path $Root "skills") | ForEach-Object Name)
+foreach ($skill in $Skills) {
+    if ($availableSkills -notcontains $skill) { throw "unknown skill '$skill'" }
+}
+
 $seen = @{}
 foreach ($a in $expanded) {
     $rel = Get-AgentRel $a $Scope
@@ -64,18 +133,32 @@ foreach ($a in $expanded) {
     $key = $dst.ToLowerInvariant()
     if ($seen.ContainsKey($key)) { continue }
     $seen[$key] = $true
+    # Preflight the complete selection before changing any target.
+    foreach ($s in Get-ChildItem -Directory (Join-Path $Root "skills")) {
+        if ($Skills.Count -and -not ($Skills -contains $s.Name)) { continue }
+        $target = Join-Path $dst $s.Name
+        $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+        if ($item -and -not (Test-ManagedTarget $target $s.FullName)) {
+            throw "refusing to replace unowned target: $target (move it or back it up first)"
+        }
+    }
     New-Item -ItemType Directory -Force $dst | Out-Null
     $n = 0
     foreach ($s in Get-ChildItem -Directory (Join-Path $Root "skills")) {
         if ($Skills.Count -and -not ($Skills -contains $s.Name)) { continue }
         $target = Join-Path $dst $s.Name
-        if (Test-Path $target) {
-            $item = Get-Item $target -Force
-            if ($item.LinkType) { $item.Delete() } else { Remove-Item -Recurse -Force $target }
+        $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+        if ($item) {
+            if (-not (Test-ManagedTarget $target $s.FullName)) { throw "refusing to replace unowned target: $target (move it or back it up first)" }
+            if ($item.LinkType -in @("Junction", "SymbolicLink")) { Remove-Item -Force $target }
+            else { Remove-Item -Recurse -Force $target }
         }
         if (-not $Uninstall) {
             if ($Link) { New-Item -ItemType Junction -Path $target -Target $s.FullName | Out-Null }
-            else { Copy-Item -Recurse $s.FullName $target -Exclude "__pycache__" }
+            else {
+                Copy-Item -Recurse $s.FullName $target -Exclude "__pycache__"
+                Set-Content -NoNewline -Path (Join-Path $target ".blender-agent-skills-managed") -Value "@el4cteo/blender-skills"
+            }
         }
         $n++
     }

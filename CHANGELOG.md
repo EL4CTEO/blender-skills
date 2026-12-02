@@ -1,8 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- First-party Bash and PowerShell installers can bootstrap from a temporary source archive, so users can install without npm or a persistent clone.
 - `run_in_blender`: finds a Windows Blender install from WSL2 and converts the skill's path arguments; `BLENDER_EXE` now also accepts a Windows path.
-- Installers (npm, `install.sh`, `install.ps1`): `--agent auto` detects the agent from the environment and project files.
+- Installers (npm, `install/install.sh`, `install/install.ps1`): `--agent auto` detects the agent from the environment and project files.
 - `batch_process`: refuses to replace the open file in a live session unless `allow_live=True`.
 - `track_camera`: fully restores the borrowed Clip Editor area when done.
 

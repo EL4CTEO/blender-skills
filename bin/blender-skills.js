@@ -13,6 +13,7 @@ const ROOT = path.resolve(__dirname, "..");
 const SKILLS = path.join(ROOT, "skills");
 const AGENTS = require(path.join(ROOT, "agents.json"));
 const ALL = AGENTS.all;
+const writeLine = (value) => fs.writeSync(1, `${value}\n`);
 
 const HELP = `blender-skills: install the Blender agent skills
 
@@ -104,13 +105,58 @@ function available() {
     .sort();
 }
 
+function existingPath(p) {
+  try { return fs.lstatSync(p); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+}
+
+function copyFiles(root) {
+  const files = [];
+  function visit(dir, rel = "") {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === ".blender-agent-skills-managed" || entry.name === "__pycache__" || entry.name.endsWith(".pyc")) continue;
+      const childRel = path.join(rel, entry.name);
+      const child = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(child, childRel);
+      else if (entry.isFile()) files.push(childRel);
+      else throw new Error(`cannot verify legacy install containing special file: ${child}`);
+    }
+  }
+  visit(root);
+  return files.sort();
+}
+
+function isLegacyCopy(to, source) {
+  try {
+    const targetFiles = copyFiles(to);
+    const sourceFiles = copyFiles(source);
+    return targetFiles.length === sourceFiles.length && targetFiles.every((name, i) =>
+      name === sourceFiles[i] && fs.readFileSync(path.join(to, name)).equals(fs.readFileSync(path.join(source, name))));
+  } catch (e) {
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") return false;
+    throw e;
+  }
+}
+
+function isManagedTarget(to, source) {
+  const stat = existingPath(to);
+  if (!stat) return false;
+  if (stat.isSymbolicLink()) {
+    try { return fs.realpathSync(to) === fs.realpathSync(source); }
+    catch (e) { if (e.code === "ENOENT") return false; throw e; }
+  }
+  const marker = path.join(to, ".blender-agent-skills-managed");
+  return (fs.existsSync(marker) &&
+    fs.readFileSync(marker, "utf8").trim() === "@el4cteo/blender-skills") || isLegacyCopy(to, source);
+}
+
 function main(argv) {
   const o = parse(argv);
-  if (o.cmd === "help") return console.log(HELP);
-  if (o.cmd === "version") return console.log(require("../package.json").version);
+  if (o.cmd === "help") return writeLine(HELP);
+  if (o.cmd === "version") return writeLine(require("../package.json").version);
   const skills = available();
-  if (o.cmd === "list") return console.log(skills.join("\n"));
+  if (o.cmd === "list") return writeLine(skills.join("\n"));
   for (const s of o.skills) if (!skills.includes(s)) throw new Error(`no skill "${s}"; run  blender-skills list`);
+  if (o.skills.length && !o.skills.some((s) => skills.includes(s))) throw new Error("--skills must name at least one available skill");
   const chosen = o.skills.length ? skills.filter((s) => o.skills.includes(s)) : skills;
   const seen = new Set();
   const agents = o.agents.includes("auto")
@@ -120,15 +166,25 @@ function main(argv) {
     const dst = targetDir(agent, o.project);
     if (seen.has(dst)) continue; // codex and agents share a folder
     seen.add(dst);
+    // Preflight the full selection before changing any target.
+    for (const name of chosen) {
+      const to = path.join(dst, name);
+      if (existingPath(to) && !isManagedTarget(to, path.join(SKILLS, name))) {
+        throw new Error(`refusing to replace unowned target: ${to}; move it or back it up first`);
+      }
+    }
     if (o.cmd === "install") fs.mkdirSync(dst, { recursive: true });
     for (const name of chosen) {
       const to = path.join(dst, name);
-      fs.rmSync(to, { recursive: true, force: true });
+      if (existingPath(to)) {
+        fs.rmSync(to, { recursive: true, force: true });
+      }
       if (o.cmd === "install") {
         fs.cpSync(path.join(SKILLS, name), to, {
           recursive: true,
           filter: (src) => !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/.test(src),
         });
+        fs.writeFileSync(path.join(to, ".blender-agent-skills-managed"), "@el4cteo/blender-skills\n");
       }
     }
     console.log(`${o.cmd === "install" ? "installed" : "removed"} ${chosen.length} skills -> ${dst} (${agent})`);

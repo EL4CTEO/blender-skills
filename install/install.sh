@@ -2,22 +2,51 @@
 # Install blender-agent-skills for your AI agent(s).
 #   ./install/install.sh [--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto]...
 #                        [--scope user|project] [--project DIR] [--copy] [--uninstall] [--skills a,b]
+#   curl -fsSL https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/install/install.sh | bash -s -- --agent codex
 # Defaults: --agent claude --agent agents  --scope user  (symlinks; --copy to copy)
 # "agents" = ~/.agents/skills, read by Codex, OpenCode, Gemini CLI, GitHub Copilot and Cursor.
 # "auto" detects OpenCode/Claude/Codex/Cursor/Gemini/Copilot from env/project dirs; falls back to agents.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ ! -d "$ROOT/skills" ] || [ ! -f "$ROOT/agents.json" ]; then
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL https://github.com/EL4CTEO/blender-skills/archive/refs/heads/main.tar.gz \
+    | tar -xz --strip-components=1 -C "$tmp"
+  # The checkout is temporary, so always copy its skills before removing it.
+  # Do not exec: the EXIT trap must remove the temporary checkout afterwards.
+  "$tmp/install/install.sh" --copy "$@"
+  exit $?
+fi
 # shellcheck source=install/agents.sh
 source "$ROOT/install/agents.sh"
+is_managed_target() {
+  local target="$1" source="$2"
+  if [ -L "$target" ] && [ "$(readlink "$target")" = "$source" ]; then return 0; fi
+  if [ -f "$target/.blender-agent-skills-managed" ] \
+     && [ "$(cat "$target/.blender-agent-skills-managed")" = "@el4cteo/blender-skills" ]; then return 0; fi
+  # Adopt legacy copies from pre-marker installers only when byte-for-byte identical.
+  [ -d "$target" ] && [ ! -L "$target" ] \
+    && diff -qr -x '.blender-agent-skills-managed' -x '__pycache__' -x '*.pyc' "$source" "$target" >/dev/null 2>&1
+}
 AGENTS=() SCOPE=user PROJECT="$PWD" MODE=link UNINSTALL=0 ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --agent) AGENTS+=("$2"); shift 2 ;;
-    --scope) SCOPE="$2"; shift 2 ;;
-    --project) mkdir -p "$2"; PROJECT="$(cd "$2" && pwd)"; SCOPE=project; shift 2 ;;
+    --agent|--scope|--project|--skills)
+      option="$1"
+      if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == --* ]]; then
+        echo "missing value for $option" >&2
+        exit 2
+      fi
+      case "$option" in
+        --agent) AGENTS+=("$2") ;;
+        --scope) SCOPE="$2" ;;
+        --project) PROJECT="$2"; SCOPE=project ;;
+        --skills) ONLY="$2" ;;
+      esac
+      shift 2 ;;
     --copy) MODE=copy; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
-    --skills) ONLY="$2"; shift 2 ;;
     -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
     *) echo "unknown arg $1"; exit 1 ;;
   esac
@@ -56,20 +85,79 @@ for a in "${AGENTS[@]}"; do
   esac
 done
 
+for a in "${EXPANDED[@]}"; do
+  agent_rel "$a" "$SCOPE" >/dev/null || {
+    if [ "$a" = opencodde ]; then
+      echo "unknown agent '$a'; did you mean 'opencode'?" >&2
+    else
+      echo "unknown agent '$a'. Supported agents: ${AGENTS_KNOWN[*]} (or all, auto)." >&2
+    fi
+    exit 1
+  }
+done
+if [ -n "$ONLY" ]; then
+  found=0
+  IFS=',' read -r -a requested_skills <<< "$ONLY"
+  for requested in "${requested_skills[@]}"; do
+    [ -n "$requested" ] || { echo "empty skill name in --skills" >&2; exit 2; }
+    match=0
+    for s in "$ROOT"/skills/*/; do
+      [ "$(basename "$s")" = "$requested" ] && match=1 && found=1
+    done
+    [ "$match" -eq 1 ] || { echo "unknown skill '$requested'" >&2; exit 1; }
+  done
+fi
+if [ "$SCOPE" = project ]; then
+  mkdir -p "$PROJECT"
+  PROJECT="$(cd "$PROJECT" && pwd)"
+fi
+
 SEEN="|"
 for a in "${EXPANDED[@]}"; do
-  rel="$(agent_rel "$a" "$SCOPE")" || { echo "unknown agent $a" >&2; exit 1; }
+  rel="$(agent_rel "$a" "$SCOPE")" || {
+    if [ "$a" = opencodde ]; then
+      echo "unknown agent '$a'; did you mean 'opencode'?" >&2
+    else
+      echo "unknown agent '$a'. Supported agents: ${AGENTS_KNOWN[*]} (or all, auto)." >&2
+    fi
+    exit 1
+  }
   base="$HOME"; [ "$SCOPE" = project ] && base="$PROJECT"
   dst="$base/$rel"
   case "$SEEN" in *"|$dst|"*) continue ;; esac
   SEEN="$SEEN$dst|"
+  # Validate the complete selected set before replacing anything, so a conflict
+  # cannot leave a half-updated installation.
+  for s in "$ROOT"/skills/*/; do
+    name="$(basename "$s")"
+    [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]] && continue
+    target="$dst/$name"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      if ! is_managed_target "$target" "${s%/}"; then
+        echo "refusing to replace unowned target: $target (move it or back it up first)" >&2
+        exit 1
+      fi
+    fi
+  done
   mkdir -p "$dst"; n=0
   for s in "$ROOT"/skills/*/; do
     name="$(basename "$s")"
     [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]] && continue
-    rm -rf "${dst:?}/$name"
+    target="$dst/$name"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      if ! is_managed_target "$target" "${s%/}"; then
+        echo "refusing to replace unowned target: $target (move it or back it up first)" >&2
+        exit 1
+      fi
+      rm -rf "${target:?}"
+    fi
     if [ $UNINSTALL -eq 0 ]; then
-      if [ $MODE = link ]; then ln -s "${s%/}" "$dst/$name"; else cp -R "${s%/}" "$dst/$name"; fi
+      if [ $MODE = link ]; then
+        ln -s "${s%/}" "$target"
+      else
+        cp -R "${s%/}" "$target"
+        printf '%s\n' '@el4cteo/blender-skills' > "$target/.blender-agent-skills-managed"
+      fi
     fi
     n=$((n+1))
   done
