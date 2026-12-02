@@ -43,7 +43,7 @@ The [community Skills CLI](docs/installation.md#community-skills-cli) is another
 
 For normal installs, prefer a native package, the first-party one-line installer, or the npm command above; use the community Skills CLI if you already use it, and use the checkout method for a fork or unpublished branch. Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, `--skills a,b`, `--uninstall` (PowerShell: `-Agent`, `-Project`, `-Skills`, `-Uninstall`). `auto` detects the agent from the environment and project files.
 
-Installers update/remove only their own symlinks or copies. Legacy copies from earlier releases are adopted only when their files exactly match this repository; customized or unrelated skill directories are left untouched and reported as conflicts.
+Installers update/remove their own symlinks and marked copies. Updates replace the contents of a marked copy, so keep local edits in the source repository or back them up before updating. Legacy unmarked copies are adopted only when their files exactly match this repository; unrelated or customized unmarked skill directories are left untouched and reported as conflicts.
 
 ## Skills
 

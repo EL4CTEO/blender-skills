@@ -124,6 +124,8 @@ $availableSkills = @(Get-ChildItem -Directory (Join-Path $Root "skills") | ForEa
 foreach ($skill in $Skills) {
     if ($availableSkills -notcontains $skill) { throw "unknown skill '$skill'" }
 }
+# Reject an invalid later agent before installing to an earlier agent's target.
+foreach ($a in $expanded) { $null = Get-AgentRel $a $Scope }
 
 $seen = @{}
 foreach ($a in $expanded) {
