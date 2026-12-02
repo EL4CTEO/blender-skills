@@ -1,0 +1,13 @@
+{
+  "default": ["claude", "agents"],
+  "all": ["claude", "agents", "opencode", "gemini", "copilot", "cursor"],
+  "agents": {
+    "claude": { "user": ".claude/skills", "project": ".claude/skills" },
+    "agents": { "user": ".agents/skills", "project": ".agents/skills" },
+    "codex": { "user": ".agents/skills", "project": ".agents/skills" },
+    "opencode": { "user": ".config/opencode/skills", "project": ".opencode/skills" },
+    "gemini": { "user": ".gemini/skills", "project": ".gemini/skills" },
+    "copilot": { "user": ".copilot/skills", "project": ".github/skills" },
+    "cursor": { "user": ".cursor/skills", "project": ".cursor/skills" }
+  }
+}

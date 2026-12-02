@@ -11,7 +11,8 @@ const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "..");
 const SKILLS = path.join(ROOT, "skills");
-const ALL = ["claude", "agents", "opencode", "gemini", "copilot", "cursor"];
+const AGENTS = require(path.join(ROOT, "agents.json"));
+const ALL = AGENTS.all;
 
 const HELP = `blender-skills: install the Blender agent skills
 
@@ -64,27 +65,13 @@ function detectAgents(project) {
 }
 
 function targetDir(agent, project) {
-  const home = os.homedir();
-  const user = {
-    claude: [home, ".claude", "skills"],
-    agents: [home, ".agents", "skills"],
-    codex: [home, ".agents", "skills"],
-    opencode: [home, ".config", "opencode", "skills"],
-    gemini: [home, ".gemini", "skills"],
-    copilot: [home, ".copilot", "skills"],
-    cursor: [home, ".cursor", "skills"],
-  };
-  const proj = {
-    claude: [".claude", "skills"],
-    agents: [".agents", "skills"],
-    codex: [".agents", "skills"],
-    opencode: [".opencode", "skills"],
-    gemini: [".gemini", "skills"],
-    copilot: [".github", "skills"],
-    cursor: [".cursor", "skills"],
-  };
-  if (!user[agent]) throw new Error(`unknown agent "${agent}" (${[...ALL, "codex", "all", "auto"].join(", ")})`);
-  return project ? path.join(project, ...proj[agent]) : path.join(...user[agent]);
+  const spec = AGENTS.agents[agent];
+  if (!spec) {
+    throw new Error(`unknown agent "${agent}" (${[...Object.keys(AGENTS.agents), "all", "auto"].join(", ")})`);
+  }
+  return project
+    ? path.join(project, ...spec.project.split("/"))
+    : path.join(os.homedir(), ...spec.user.split("/"));
 }
 
 function parse(argv) {
@@ -104,8 +91,8 @@ function parse(argv) {
     else if (a === "-v" || a === "--version") o.cmd = "version";
     else throw new Error(`unknown argument "${a}"`);
   }
-  if (!o.agents.length) o.agents = ["claude", "agents"];
-  if (o.agents.includes("all")) o.agents = ALL;
+  if (!o.agents.length) o.agents = [...AGENTS.default];
+  if (o.agents.includes("all")) o.agents = [...ALL];
   return o;
 }
 

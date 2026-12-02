@@ -6,6 +6,7 @@
     "blender-skills": "bin/blender-skills.js"
   },
   "files": [
+    "agents.json",
     "bin",
     "skills",
     "README.md",
