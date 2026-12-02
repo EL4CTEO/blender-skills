@@ -15,6 +15,7 @@ jobs:
           python-version: "3.13"
       - run: python tools/sync_shared.py --check
       - run: python tools/validate_skills.py
+      - run: python -m unittest tests.unit.test_run_in_blender
       - run: python tools/trigger_check.py
       - run: node --test bin/blender-skills.test.js
       - run: bash install/install.sh --project "$RUNNER_TEMP/p" --agent all --copy

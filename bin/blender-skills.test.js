@@ -48,3 +48,19 @@ test("list, version and bad input", () => {
   assert.notStrictEqual(run("--skills", "nope").status, 0);
   assert.notStrictEqual(run("--bogus").status, 0);
 });
+
+test("--agent auto detects OpenCode and installs only the matching target", () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, ".opencode"), { recursive: true });
+  const r = spawnSync(process.execPath, [
+    BIN, "install", "--project", dir, "--agent", "auto", "--skills", "blender-core",
+  ], {
+    encoding: "utf8",
+    env: { ...process.env, OPENCODE_SESSION_ID: "test-session" },
+  });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(fs.existsSync(path.join(dir, ".opencode", "skills", "blender-core", "SKILL.md")));
+  assert.ok(!fs.existsSync(path.join(dir, ".claude", "skills", "blender-core", "SKILL.md")));
+  assert.ok(!fs.existsSync(path.join(dir, ".agents", "skills", "blender-core", "SKILL.md")));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
