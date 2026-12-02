@@ -49,6 +49,20 @@ test("list, version and bad input", () => {
   assert.notStrictEqual(run("--bogus").status, 0);
 });
 
+test("native distribution manifests stay version-aligned and skills-only", () => {
+  const pkg = require("../package.json");
+  for (const file of ["../plugin.json", "../gemini-extension.json", "../.claude-plugin/plugin.json", "../.codex-plugin/plugin.json"]) {
+    const manifest = require(file);
+    assert.strictEqual(manifest.version, pkg.version, file);
+  }
+  const plugin = require("../plugin.json");
+  const gemini = require("../gemini-extension.json");
+  assert.strictEqual(plugin.name, "blender-agent-skills");
+  assert.strictEqual(gemini.name, "blender-agent-skills");
+  assert.ok(!plugin.mcpServers, "portable plugin must not auto-register a Blender MCP");
+  assert.ok(!gemini.mcpServers, "Gemini extension must not auto-register a Blender MCP");
+});
+
 test("--agent auto detects OpenCode and installs only the matching target", () => {
   const dir = tmp();
   fs.mkdirSync(path.join(dir, ".opencode"), { recursive: true });

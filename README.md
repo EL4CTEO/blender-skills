@@ -11,41 +11,39 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/EL4CTEO/blender-skills" alt="MIT"></a>
 </p>
 
-The full 3D pipeline as Agent Skills: modeling, UVs, texturing, baking, rigging, animation, clothing, hair, environments, toon, optimization, export, rendering, video, weather, simulation and QA. Every script is tested in a real Blender.
+The full 3D pipeline as Agent Skills: modeling, UVs, texturing, baking, rigging, animation, clothing, hair, environments, toon, optimization, export, rendering, video, weather, simulation and QA. The repository includes Blender-backed regression tests for core workflows.
 
 **Requires** Blender 5.2 LTS or newer (verified on 5.3). A Blender MCP server is optional: with one, agents work in your open Blender; without, they run Blender in the background.
 
 ## Install
 
-**Claude Code**
-```
-/plugin marketplace add EL4CTEO/blender-skills
-/plugin install blender-agent-skills@blender-agent-skills
-```
-
-**Codex**
+Choose the installation route that matches your agent. Use a native plugin or extension when available, or use the first-party installer for a direct install without npm or a persistent clone:
 
 ```bash
-codex plugin marketplace add EL4CTEO/blender-skills
-codex plugin add blender-agent-skills@blender-agent-skills
+curl -fsSL https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/install/install.sh | bash -s -- --agent opencode
 ```
 
-**npm** (any agent, no clone)
-```bash
-npx @el4cteo/blender-skills                      # Claude Code + ~/.agents/skills
-npx @el4cteo/blender-skills --agent all          # every agent below
-npx @el4cteo/blender-skills --project . --skills blender-core,blender-asset-qa
-npx @el4cteo/blender-skills uninstall
-```
-Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, `--skills a,b`; `list` prints the skills.
+On Windows PowerShell:
 
-**Any agent**
-```bash
-git clone https://github.com/EL4CTEO/blender-skills
-./blender-skills/install/install.sh        # macOS / Linux
-.\blender-skills\install\install.ps1       # Windows
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/install/install.ps1'))) -Agent codex
 ```
-Installs to `~/.claude/skills` and `~/.agents/skills` (read by Codex, OpenCode, Gemini CLI, Copilot, Cursor). Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, `--skills a,b`, `--uninstall` (PowerShell: `-Agent`, `-Project`, `-Skills`, `-Uninstall`). `auto` detects the agent from the environment and project files.
+
+For an agent's native package, use the [Claude plugin](docs/installation.md#claude-desktop-and-claude-web), [Codex plugin](docs/installation.md#codex), or [Gemini CLI extension](docs/installation.md#gemini-cli). For explicit target/scope control, use the project's npm installer:
+
+```bash
+npx @el4cteo/blender-skills --agent opencode
+npx @el4cteo/blender-skills --agent codex --project . --skills blender-core,blender-asset-qa
+npx @el4cteo/blender-skills uninstall --agent opencode
+```
+
+The project installer supports `claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, and `--skills a,b`. Native installs, MCP setup, verification, and uninstall instructions are in the [installation guide](docs/installation.md).
+
+The [community Skills CLI](docs/installation.md#community-skills-cli) is another option for users who already use it. Contributors, fork users, or anyone installing an unpublished branch can use the [checkout installer](docs/installation.md#install-from-a-checkout).
+
+For normal installs, prefer a native package, the first-party one-line installer, or the npm command above; use the community Skills CLI if you already use it, and use the checkout method for a fork or unpublished branch. Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, `--skills a,b`, `--uninstall` (PowerShell: `-Agent`, `-Project`, `-Skills`, `-Uninstall`). `auto` detects the agent from the environment and project files.
+
+Installers update/remove only their own symlinks or copies. Legacy copies from earlier releases are adopted only when their files exactly match this repository; customized or unrelated skill directories are left untouched and reported as conflicts.
 
 ## Skills
 
@@ -93,6 +91,8 @@ Same model, same prompts: **[see the comparison](https://el4cteo.github.io/blend
 <a href="https://el4cteo.github.io/blender-skills/comparison/"><img src="docs/comparison/media/preview.jpg" alt="Concrete wall: without skills (left) vs with skills (right)"></a>
 
 ## Development
+
+Start with the [architecture guide](docs/architecture.md) for the project map and Skills/MCP boundary, then use the [contribution guide](docs/CONTRIBUTING.md) for ownership, checks, and the PR checklist. The [skill ownership audit](docs/skill-audit.md) maps the 28 workflow owners, and the [test coverage map](docs/test-coverage.md) shows which scripts have behavioral tests.
 
 ```bash
 python3 tools/validate_skills.py   # spec + token budget checks

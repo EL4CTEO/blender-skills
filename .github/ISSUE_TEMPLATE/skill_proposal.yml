@@ -1,0 +1,55 @@
+name: Propose a Blender skill workflow
+description: Propose a reusable Blender workflow or a focused improvement to an existing skill.
+title: "[Skill proposal]: "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Start from the user workflow. Check the README skill catalog and the closest
+        existing SKILL.md first. Proposals should identify one clear owner and keep
+        MCP as an optional execution capability.
+  - type: textarea
+    id: user_goal
+    attributes:
+      label: Blender task and expected result
+      description: What should a Blender user be able to accomplish?
+      placeholder: Describe the task and a concrete successful result.
+    validations:
+      required: true
+  - type: textarea
+    id: current_workflow
+    attributes:
+      label: Current workflow or pain point
+      description: What is hard, repetitive, error-prone, or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: owner_and_overlap
+    attributes:
+      label: Likely owning skill and related skills
+      description: Which existing skill should own this? Which adjacent skills did you check?
+      placeholder: Existing skill name, or why the workflow needs a distinct skill.
+    validations:
+      required: true
+  - type: textarea
+    id: workflow_boundary
+    attributes:
+      label: Proposed workflow boundary
+      description: List the main inputs, outputs, and what should stay outside this skill.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification and risks
+      description: How can success be checked? Include Blender versions, destructive effects, and negative cases.
+    validations:
+      required: true
+  - type: textarea
+    id: mcp_capabilities
+    attributes:
+      label: Optional live/MCP requirements
+      description: Name the capability needed (for example, Python execution or screenshots), not a required vendor. Say whether a headless route is possible and list any server/version actually tested.
+      render: text
+    validations:
+      required: false

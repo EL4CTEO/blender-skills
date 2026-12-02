@@ -112,7 +112,12 @@ def check_metadata(errs, skill_count):
     """Keep manifest versions and the advertised skill count from drifting."""
     pkg = json.loads((ROOT / "package.json").read_text("utf-8"))
     version = pkg.get("version")
-    for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    for rel in (
+        "plugin.json",
+        "gemini-extension.json",
+        ".claude-plugin/plugin.json",
+        ".codex-plugin/plugin.json",
+    ):
         path = ROOT / rel
         if not path.exists():
             continue
