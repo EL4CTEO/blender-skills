@@ -162,11 +162,23 @@ function main(argv) {
   const agents = o.agents.includes("auto")
     ? [...new Set(o.agents.filter((a) => a !== "auto").concat(detectAgents(o.project)))]
     : o.agents;
+  const preflightTargets = new Set();
+  for (const agent of agents) {
+    const dst = targetDir(agent, o.project);
+    if (preflightTargets.has(dst)) continue;
+    preflightTargets.add(dst);
+    for (const name of chosen) {
+      const to = path.join(dst, name);
+      if (existingPath(to) && !isManagedTarget(to, path.join(SKILLS, name))) {
+        throw new Error(`refusing to replace unowned target: ${to}; move it or back it up first`);
+      }
+    }
+  }
   for (const agent of agents) {
     const dst = targetDir(agent, o.project);
     if (seen.has(dst)) continue; // codex and agents share a folder
     seen.add(dst);
-    // Preflight the full selection before changing any target.
+    // Recheck immediately before mutation in case the target changed after preflight.
     for (const name of chosen) {
       const to = path.join(dst, name);
       if (existingPath(to) && !isManagedTarget(to, path.join(SKILLS, name))) {

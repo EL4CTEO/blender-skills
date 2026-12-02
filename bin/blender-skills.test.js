@@ -78,3 +78,15 @@ test("--agent auto detects OpenCode and installs only the matching target", () =
   assert.ok(!fs.existsSync(path.join(dir, ".agents", "skills", "blender-core", "SKILL.md")));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("multi-agent preflight refuses conflicts before installing any target", () => {
+  const dir = tmp();
+  const conflict = path.join(dir, ".claude", "skills", "blender-core");
+  fs.mkdirSync(conflict, { recursive: true });
+  fs.writeFileSync(path.join(conflict, "custom.md"), "keep");
+  const r = run("--project", dir, "--agent", "claude,agents", "--skills", "blender-core");
+  assert.notStrictEqual(r.status, 0);
+  assert.ok(!fs.existsSync(path.join(dir, ".agents", "skills", "blender-core")));
+  assert.strictEqual(fs.readFileSync(path.join(conflict, "custom.md"), "utf8"), "keep");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

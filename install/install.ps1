@@ -127,6 +127,24 @@ foreach ($skill in $Skills) {
 # Reject an invalid later agent before installing to an earlier agent's target.
 foreach ($a in $expanded) { $null = Get-AgentRel $a $Scope }
 
+$preflight = @{}
+foreach ($a in $expanded) {
+    $rel = Get-AgentRel $a $Scope
+    $base = if ($Scope -eq "project") { $Project } else { $HOME }
+    $dst = Join-Path $base $rel
+    $key = $dst.ToLowerInvariant()
+    if ($preflight.ContainsKey($key)) { continue }
+    $preflight[$key] = $true
+    foreach ($s in Get-ChildItem -Directory (Join-Path $Root "skills")) {
+        if ($Skills.Count -and -not ($Skills -contains $s.Name)) { continue }
+        $target = Join-Path $dst $s.Name
+        $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+        if ($item -and -not (Test-ManagedTarget $target $s.FullName)) {
+            throw "refusing to replace unowned target: $target (move it or back it up first)"
+        }
+    }
+}
+
 $seen = @{}
 foreach ($a in $expanded) {
     $rel = Get-AgentRel $a $Scope
@@ -135,7 +153,7 @@ foreach ($a in $expanded) {
     $key = $dst.ToLowerInvariant()
     if ($seen.ContainsKey($key)) { continue }
     $seen[$key] = $true
-    # Preflight the complete selection before changing any target.
+    # Recheck immediately before mutation in case the target changed after preflight.
     foreach ($s in Get-ChildItem -Directory (Join-Path $Root "skills")) {
         if ($Skills.Count -and -not ($Skills -contains $s.Name)) { continue }
         $target = Join-Path $dst $s.Name

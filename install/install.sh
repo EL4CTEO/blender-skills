@@ -112,6 +112,27 @@ if [ "$SCOPE" = project ]; then
   PROJECT="$(cd "$PROJECT" && pwd)"
 fi
 
+# Preflight every selected agent destination before changing any of them.
+PREFLIGHT_SEEN="|"
+for a in "${EXPANDED[@]}"; do
+  rel="$(agent_rel "$a" "$SCOPE")"
+  base="$HOME"; [ "$SCOPE" = project ] && base="$PROJECT"
+  dst="$base/$rel"
+  case "$PREFLIGHT_SEEN" in *"|$dst|"*) continue ;; esac
+  PREFLIGHT_SEEN="$PREFLIGHT_SEEN$dst|"
+  for s in "$ROOT"/skills/*/; do
+    name="$(basename "$s")"
+    [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]] && continue
+    target="$dst/$name"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      if ! is_managed_target "$target" "${s%/}"; then
+        echo "refusing to replace unowned target: $target (move it or back it up first)" >&2
+        exit 1
+      fi
+    fi
+  done
+done
+
 SEEN="|"
 for a in "${EXPANDED[@]}"; do
   rel="$(agent_rel "$a" "$SCOPE")" || {
@@ -126,19 +147,6 @@ for a in "${EXPANDED[@]}"; do
   dst="$base/$rel"
   case "$SEEN" in *"|$dst|"*) continue ;; esac
   SEEN="$SEEN$dst|"
-  # Validate the complete selected set before replacing anything, so a conflict
-  # cannot leave a half-updated installation.
-  for s in "$ROOT"/skills/*/; do
-    name="$(basename "$s")"
-    [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]] && continue
-    target="$dst/$name"
-    if [ -e "$target" ] || [ -L "$target" ]; then
-      if ! is_managed_target "$target" "${s%/}"; then
-        echo "refusing to replace unowned target: $target (move it or back it up first)" >&2
-        exit 1
-      fi
-    fi
-  done
   mkdir -p "$dst"; n=0
   for s in "$ROOT"/skills/*/; do
     name="$(basename "$s")"
