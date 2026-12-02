@@ -150,7 +150,7 @@ def _layout(nt):
 
 
 def apply(nt, ob_name, values):
-    ob = bpy.data.objects[ob_name]
+    ob = bx.resolve_object(ob_name)
     mod = next((m for m in ob.modifiers if m.type == "NODES" and m.node_group == nt), None) \
         or ob.modifiers.new(nt.name, "NODES")
     mod.node_group = nt
@@ -186,7 +186,7 @@ def run(spec=None, apply_to=None, set=None, describe_types=None, **_):  # noqa: 
     if apply_to:
         vals = dict(kv.split("=", 1) for kv in set or [])
         mod = apply(nt, apply_to, {k: _parse_val(v) for k, v in vals.items()})
-        ob = bpy.data.objects[apply_to]
+        ob = bx.resolve_object(apply_to)
         eo = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
         me = eo.to_mesh()
         res["evaluated"] = {"verts": len(me.vertices), "faces": len(me.polygons)} if me else None

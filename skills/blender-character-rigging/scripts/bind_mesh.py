@@ -87,7 +87,7 @@ def cleanup(ob, limit=4, clean=0.01):
 
 def run(armature=None, meshes=None, method="auto", limit=4, clean=0.01, **_):
     bx.object_mode()
-    arm = bpy.data.objects[armature]
+    arm = bx.resolve_object(armature)
     obs = bx.objects(meshes)
     for ob in obs:  # clean slate: remove previous armature mods / parent
         for m in [m for m in ob.modifiers if m.type == "ARMATURE"]:

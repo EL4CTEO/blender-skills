@@ -149,7 +149,7 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
     bx.object_mode()
     if not target or not collection:
         raise ValueError("--target and --collection are required")
-    tgt, coll = bpy.data.objects[target], bpy.data.collections[collection]
+    tgt, coll = bx.resolve_object(target), bx.resolve_collection(collection)
     if not coll.all_objects:
         raise ValueError(f"collection {collection!r} is empty")
     name = name or f"ENV_{collection}"

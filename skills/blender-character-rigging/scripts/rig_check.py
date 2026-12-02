@@ -51,7 +51,7 @@ def _mirror(name):
 
 def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
     bx.object_mode()
-    arm = bpy.data.objects[armature]
+    arm = bx.resolve_object(armature)
     bones = arm.data.bones
     errors, warnings = [], []
     if any(abs(s - 1) > 1e-4 for s in arm.scale) or any(abs(r) > 1e-4 for r in arm.rotation_euler):

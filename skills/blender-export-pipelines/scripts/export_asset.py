@@ -78,7 +78,7 @@ def glb_summary(path):
 
 def _gather(objects, collection):
     if collection:
-        col = bpy.data.collections[collection]
+        col = bx.resolve_collection(collection)
         return [o for o in col.all_objects if o.type in {"MESH", "ARMATURE", "EMPTY", "CURVE"}]
     obs = bx.objects(objects, types=("MESH", "ARMATURE", "EMPTY"))
     out = []

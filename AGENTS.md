@@ -45,3 +45,4 @@ This repo contains Agent Skills (`skills/<name>/SKILL.md`, agentskills.io format
 - Validate: `python3 tools/validate_skills.py` (spec, token budgets, links, script contract).
 - Test: `python3 tools/run_tests.py [filter]` (needs Blender 5.3 or 5.2 LTS; set `BLENDER_EXE` if it isn't found). Set `BAS_SKIP_GPU=1` on machines without a GPU.
 - Keep each SKILL.md ≤ ~2.5k tokens and each description ≤ 400 chars. Verify every API claim against a running Blender 5.3 before writing it, and keep scripts working on 5.2 LTS.
+- `run_in_blender.py` is a thin CLI; Blender discovery + path translation are in `blender_env.py`, skill-path conversion in `paths.py`, wire protocol in `shared/_proto.py`.

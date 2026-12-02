@@ -75,7 +75,7 @@ def hair_material(name, melanin, redness, roughness):
 
 def groom(surface, mask=None, density=2000.0, children=100000.0, viewport=0.2, length=0.12, points=12, clump=0.5, curl=0.0, droop=0.8,
           noise=0.003, radius=0.00005, melanin=0.65, redness=0.1, roughness=0.3, seed=0, name="Hair"):
-    surf = bpy.data.objects[surface]
+    surf = bx.resolve_object(surface)
     if not surf.data.uv_layers:
         raise ValueError(f"{surface} needs a UV map (hair attaches by UV)")
     if mask and mask not in surf.vertex_groups:
@@ -300,7 +300,7 @@ def run(surface=None, cards=None, mask=None, density=2000.0, children=100000.0, 
                      roughness, seed, name)
     if not cards:
         raise ValueError("give --surface (groom) or --cards HAIR_OBJECT")
-    hair = bpy.data.objects[cards]
+    hair = bx.resolve_object(cards)
     ob, n_cards, quads = build_cards(hair, card_count, card_width, atlas_columns, seed)
     paths = render_atlas(cards + "Card", atlas_columns, atlas_res, out, seed)
     mat = card_material(cards + "Card", paths["BC"])

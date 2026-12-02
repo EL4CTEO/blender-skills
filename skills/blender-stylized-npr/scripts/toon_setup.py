@@ -155,7 +155,7 @@ def _outline_material(color):
 
 def _key_light(name):
     if name:
-        return bpy.data.objects[name]
+        return bx.resolve_object(name)
     sun = next((o for o in bpy.context.scene.objects if o.type == "LIGHT" and o.data.type == "SUN"), None)
     if sun is None:
         sun = bpy.data.objects.new("NPR_Key", bpy.data.lights.new("NPR_Key", "SUN"))

@@ -57,15 +57,6 @@ def gather(inp):
     return sorted({f for f in files if os.path.splitext(f)[1].lower() in exts})
 
 
-def load(path):
-    ext = os.path.splitext(path)[1].lower()
-    if ext == ".blend":
-        bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
-    else:
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        IMPORTERS[ext](path)
-
-
 def inventory():
     dg = bpy.context.evaluated_depsgraph_get()
     tris, mats, dims = 0, set(), None
@@ -94,8 +85,26 @@ def _module(path):
     return mod
 
 
+def open_clean_scene(path):
+    """Reset to an empty scene, or open `path` fresh (never on a live scene)."""
+    if path and os.path.splitext(path)[1].lower() == ".blend":
+        bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def load(path):
+    """Open a file on a clean scene; non-.blend formats are imported afterwards."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".blend":
+        open_clean_scene(path)
+    else:
+        open_clean_scene(None)
+        IMPORTERS[ext](path)
+
+
 def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_to=None, shard=None,
-        set=None, stream=False, allow_live=False, **_):  # noqa: A002
+        exp_kw_in=None, stream=False, allow_live=False, **_):  # noqa: A002
     if not bpy.app.background and not allow_live:
         raise RuntimeError(
             "batch_process replaces the open file; pass allow_live=True to confirm in a live session "
@@ -107,7 +116,7 @@ def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_
         files = files[i::n]
     out_dir = bx.ensure_dir(out) if out else None
     kw = json.loads(kwargs) if isinstance(kwargs, str) else (kwargs or {})
-    exp_kw = dict(x.split("=", 1) for x in set or [])
+    exp_kw = dict(x.split("=", 1) for x in exp_kw_in or [])
     exp_kw = {k: {"true": True, "false": False}.get(v.lower(), v) for k, v in exp_kw.items()}
     mod = _module(script) if op == "script" else None
     results, t0 = [], time.time()
@@ -151,6 +160,6 @@ if __name__ == "__main__":
     p.add_argument("--kwargs", default=None, help="JSON dict passed to the script's run()")
     p.add_argument("--save-to", default=None)
     p.add_argument("--shard", default=None, help="i/n")
-    p.add_argument("--set", nargs="*", default=None, help="exporter kwargs key=value")
+    p.add_argument("--set", dest="exp_kw_in", nargs="*", default=None, help="exporter kwargs key=value")
     p.set_defaults(stream=True)
     bx.cli(run, p)

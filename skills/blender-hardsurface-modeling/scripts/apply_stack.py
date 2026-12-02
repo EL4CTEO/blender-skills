@@ -33,7 +33,7 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
         solver="EXACT", operation="DIFFERENCE", triangulate=False, apply=False, **_):
     bx.object_mode()
     obs = bx.objects(objects)
-    cut_obs = [bpy.data.objects[n] for n in cutters or []]
+    cut_obs = [bx.resolve_object(n) for n in cutters or []]
     for c in cut_obs:
         c.display_type = "WIRE"
         c.hide_render = True

@@ -26,6 +26,12 @@ import _bpyx as bx  # noqa: E402
 
 MOVIE = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mxf")
 IMAGE = (".png", ".jpg", ".jpeg", ".exr", ".tif", ".tiff", ".webp", ".bmp", ".tga")
+# Documented VSE channel layout (see module docstring); keeps strips non-overlapping.
+CLIP_CHANNELS = (1, 2)
+XF_CHANNEL = 3
+TITLE_CHANNEL = 4
+CLIP_AUDIO_OFFSET = 5  # movie audio sits at clip channel + 5 (6/7)
+MUSIC_CHANNEL = 8
 
 
 def _frames(path):
@@ -52,7 +58,7 @@ def _add_clip(sed, path, channel, start, fps, still_seconds):
     elif p.lower().endswith(MOVIE):
         st = sed.strips.new_movie(name, p, channel, start, fit_method="FIT")
         try:  # a movie's audio is a separate strip; files without audio raise
-            sound = sed.strips.new_sound(name + "_audio", p, channel + 5, start)  # 6/7
+            sound = sed.strips.new_sound(name + "_audio", p, channel + CLIP_AUDIO_OFFSET, start)  # 6/7
         except RuntimeError:
             sound = None
     elif p.lower().endswith(IMAGE):
@@ -98,7 +104,7 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
             sed.strips.remove(sed.strips[nm])
     placed, start, prev = [], 1, None
     for i, c in enumerate(clips):
-        ch = 1 + i % 2
+        ch = CLIP_CHANNELS[i % 2]
         st, snd = _add_clip(sed, c, ch, start, fps, still_seconds)
         info = {"name": st.name, "start": st.left_handle, "end": st.right_handle}
         if prev is not None and crossfade > 0:
@@ -108,20 +114,20 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
                 st.frame_start += shift
                 if snd:
                     snd.frame_start += shift
-                sed.strips.new_effect(f"XF_{i}", "CROSS", 3, st.left_handle, length=xf, input1=prev, input2=st)
+                sed.strips.new_effect(f"XF_{i}", "CROSS", XF_CHANNEL, st.left_handle, length=xf, input1=prev, input2=st)
                 info.update(start=st.left_handle, end=st.right_handle, crossfade=xf)
         placed.append(info)
         prev, start = st, st.right_handle
     end = max(s.right_handle for s in sed.strips) - 1
     sc.frame_start, sc.frame_end = 1, end
     if title:
-        t = sed.strips.new_effect("Title", "TEXT", 4, 1, length=max(1, round(title_seconds * fps)))
+        t = sed.strips.new_effect("Title", "TEXT", TITLE_CHANNEL, 1, length=max(1, round(title_seconds * fps)))
         t.text, t.font_size = title, max(24, resolution[1] * 0.07)
         t.location, t.alignment_x, t.anchor_x = (0.5, 0.15), "CENTER", "CENTER"  # lower third
         t.use_shadow = True
         t.blend_type = "ALPHA_OVER"
     if audio:
-        a = sed.strips.new_sound("Music", bpy.path.abspath(audio), 8, 1)
+        a = sed.strips.new_sound("Music", bpy.path.abspath(audio), MUSIC_CHANNEL, 1)
         if a.right_handle > end + 1:
             a.right_handle = end + 1
         fade = max(1, round(audio_fade * fps))

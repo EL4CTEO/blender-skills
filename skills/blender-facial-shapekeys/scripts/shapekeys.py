@@ -58,7 +58,7 @@ def _get(kbs, name):
 def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=None, falloff=0.02,
         style="arkit", **_):
     bx.object_mode()
-    ob = bpy.data.objects[mesh]
+    ob = bx.resolve_object(mesh)
     kbs = _keys(ob)
     out = {"ok": True, "mesh": ob.name}
     if create:

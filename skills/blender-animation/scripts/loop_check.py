@@ -77,7 +77,7 @@ def _check(ob, f0, f1, tol_deg, tol_m, root):
 def run(object=None, action=None, frames=None, tol_deg=0.5, tol_m=0.001, root_motion=None, fix=False, **_):
     if not object:
         raise ValueError("--object is required")
-    ob = bpy.data.objects[object]
+    ob = bx.resolve_object(object)
     ad = ob.animation_data
     if action:
         ob.animation_data_create()

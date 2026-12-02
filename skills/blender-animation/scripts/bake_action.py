@@ -83,13 +83,13 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
     bx.object_mode()
     if list:
         return {"ok": True, "actions": list_actions()}
-    tgt = bpy.data.objects[target]
+    tgt = bx.resolve_object(target)
     if follow:
         _mute(tgt, False)
         if tgt.animation_data:
             tgt.animation_data.action = None
         return {"ok": True, "following": True}
-    src = bpy.data.objects[source]
+    src = bx.resolve_object(source)
     same = src == tgt
     acts = [bpy.data.actions[a] for a in actions] if actions else [
         a for a in bpy.data.actions if any(s.target_id_type == "OBJECT" for s in a.slots)

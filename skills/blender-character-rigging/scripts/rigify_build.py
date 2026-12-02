@@ -150,14 +150,14 @@ def run(add=None, metarig=None, fit=None, no_face=False, generate=False, game_sk
     bx.object_mode()
     _ensure_rigify()
     out = {"ok": True}
-    meta = bpy.data.objects[metarig] if metarig else None
+    meta = bx.resolve_object(metarig) if metarig else None
     if add:
         getattr(bpy.ops.object, ADD_OPS[add])()
         meta = bpy.context.view_layer.objects.active
         meta.name = f"META_{fit}" if fit else "metarig"
         out["metarig"] = meta.name
     if fit and meta:
-        out["fit_scale"] = _fit(meta, bpy.data.objects[fit])
+        out["fit_scale"] = _fit(meta, bx.resolve_object(fit))
     if no_face and meta:
         out["face_bones_removed"] = _remove_face(meta)
     if generate:
@@ -171,7 +171,7 @@ def run(add=None, metarig=None, fit=None, no_face=False, generate=False, game_sk
         out["deform_bones"] = sum(b.use_deform for b in r.data.bones)
         rig = r.name
     if game_skel:
-        gs, n, moved = game_skeleton(bpy.data.objects[rig], strip_prefix)
+        gs, n, moved = game_skeleton(bx.resolve_object(rig), strip_prefix)
         out["game_skeleton"] = {"name": gs.name, "bones": n + 1, "retargeted_meshes": moved}
     return out
 

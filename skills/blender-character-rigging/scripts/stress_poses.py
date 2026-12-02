@@ -76,7 +76,7 @@ POSES = {  # frame -> list of (role, side, world axis, degrees); L side is +X wh
 
 def run(armature=None, clear=False, **_):
     bx.object_mode()
-    arm = bpy.data.objects[armature]
+    arm = bx.resolve_object(armature)
     act = bpy.data.actions.get("QA_Stress")
     if clear:
         if act:

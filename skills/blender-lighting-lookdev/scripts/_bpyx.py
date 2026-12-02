@@ -76,10 +76,7 @@ def add_common(p, save=True):
 def objects(names=None, types=("MESH",)):
     """Resolve names -> objects. No names: selected of `types`, else all visible of `types`."""
     if names:
-        missing = [n for n in names if n not in bpy.data.objects]
-        if missing:
-            raise KeyError(f"objects not found: {missing}")
-        return [bpy.data.objects[n] for n in names]
+        return resolve_objects(names)
     pool = [o for o in bpy.context.scene.objects if not types or o.type in types]
     sel = [o for o in pool if o.select_get()]
     return sel or [o for o in pool if o.visible_get()]
@@ -153,6 +150,14 @@ def resolve_object(name):
 def resolve_objects(names):
     """Resolve a list of object names; see resolve_object()."""
     return [resolve_object(n) for n in names]
+
+
+def resolve_collection(name):
+    """One collection by name, with an actionable error instead of a bare KeyError."""
+    try:
+        return bpy.data.collections[name]
+    except KeyError:
+        raise KeyError(f"collection not found: {name}") from None
 
 
 def run_finished(result, what="operator"):

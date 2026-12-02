@@ -113,7 +113,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
                 rec[ob.name] = {"type": kind, "shape": rb.collision_shape, "mass": round(rb.mass, 3)}
         out["rigid"] = rec
     if cloth:
-        ob = bpy.data.objects[cloth]
+        ob = bx.resolve_object(cloth)
         m = next((m for m in ob.modifiers if m.type == "CLOTH"), None) or ob.modifiers.new("Cloth", "CLOTH")
         for k, v in CLOTH[preset].items():
             setattr(m.settings, k, v)
@@ -125,7 +125,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         m.point_cache.frame_start, m.point_cache.frame_end = sc.frame_start, sc.frame_end
         out["cloth"] = {"object": ob.name, "preset": preset, "pin": pin}
     if gn_cloth:
-        ob = bpy.data.objects[gn_cloth]
+        ob = bx.resolve_object(gn_cloth)
         ng = _asset_group("Cloth Dynamics")
         mod = next((m for m in ob.modifiers if m.type == "NODES" and m.node_group == ng), None) \
             or ob.modifiers.new("Cloth Dynamics", "NODES")
@@ -146,7 +146,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
             if gn_cloth:
                 if not any(m.type == "NODES" and m.node_group == cg for m in c.modifiers):
                     c.modifiers.new("Collider", "NODES").node_group = cg
-                col = bpy.data.collections["Effectors"]
+                col = bx.resolve_collection("Effectors")
                 if c.name not in col.objects:
                     col.objects.link(c)
             if (cloth or not gn_cloth) and not any(m.type == "COLLISION" for m in c.modifiers):
@@ -154,7 +154,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         out["colliders"] = colliders
     if bake:
         # step through frames in order: works for point caches AND GN simulation zones headless
-        keyed = [bpy.data.objects[n] for n, r in out.get("rigid", {}).items() if r["type"] == "ACTIVE"]             if rigid and to_keys else []
+        keyed = [bx.resolve_object(n) for n, r in out.get("rigid", {}).items() if r["type"] == "ACTIVE"]             if rigid and to_keys else []
         mats = {o: [] for o in keyed}
         for f in range(sc.frame_start, sc.frame_end + 1):
             sc.frame_set(f)
@@ -172,7 +172,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
             out["baked_to_keyframes"] = [o.name for o in keyed]
         res = {}
         for n in list(out.get("rigid", {})) + [x for x in (cloth, gn_cloth) if x]:
-            ob = bpy.data.objects[n]
+            ob = bx.resolve_object(n)
             ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
             zs = [(ev.matrix_world @ v.co).z for v in ev.data.vertices] if ev.type == "MESH" else [0]
             res[n] = {"loc": bx.r(tuple(ev.matrix_world.translation), 3), "min_z": round(min(zs), 3)}

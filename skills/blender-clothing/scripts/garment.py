@@ -203,9 +203,9 @@ def run(body=None, group=None, zmin=None, zmax=None, name="Garment", offset=0.00
     bx.object_mode()
     if not body:
         raise ValueError("--body is required")
-    bod = bpy.data.objects[body]
+    bod = bx.resolve_object(body)
     if check:
-        return {"ok": True, "garment": check, **penetration(bpy.data.objects[check], bod)}
+        return {"ok": True, "garment": check, **penetration(bx.resolve_object(check), bod)}
     verts = _region(bod, group, zmin, zmax)
     if not verts:
         raise ValueError("region is empty")
