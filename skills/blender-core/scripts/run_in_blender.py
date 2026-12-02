@@ -7,9 +7,9 @@ WSL2 + Windows Blender. On WSL2, WSL paths passed to a Windows blender.exe are
 converted with wslpath.
 
 Usage:
-  python run_in_blender.py [--blend FILE] [--user-prefs] SCRIPT.py [-- script args]
-  python run_in_blender.py --expr "import bpy; print(bpy.app.version_string)"
-  python run_in_blender.py --which          # print the Blender path it would use
+  python3 run_in_blender.py [--blend FILE] [--user-prefs] SCRIPT.py [-- script args]
+  python3 run_in_blender.py --expr "import bpy; print(bpy.app.version_string)"
+  python3 run_in_blender.py --which          # print the Blender path it would use
 Exit code: 0 ok, 1 script error, 2 Blender not found.
 """
 import glob
@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 
-MARK = "@@JSON@@"
+from _proto import MARK
 
 
 def _ver(path):
@@ -160,18 +160,53 @@ def to_windows_path(arg, exe, force_absolute=False):
     return converted or absolute
 
 
+# Skill CLI arguments whose values are filesystem paths and may need a Windows
+# form when a Windows blender.exe is driven from WSL. "single" takes one value,
+# "many" takes values until the next flag, "path-or-keyword" leaves literals
+# such as retarget's `--map auto` alone. Object names (--objects, --cameras,
+# --cage, --ground) and enums must stay out of this table.
+PATH_ARGS = {
+    "--save": "single",
+    "--output": "single",
+    "--output-dir": "single",
+    "--out": "single",
+    "--out-dir": "single",
+    "--filepath": "single",
+    "--output-path": "single",
+    "--save-as": "single",
+    "--save-to": "single",
+    "--script": "single",
+    "--audio": "single",
+    "--map": "path-or-keyword",
+    "--textures": "many",
+    "--clips": "many",
+    "--in": "many",
+}
+PATH_KEYWORDS = {"auto"}
+
+
 def convert_rest_paths(rest, exe):
-    """Convert known file-path args passed to skill scripts, not names/enums."""
+    """Convert path-valued skill args, leaving names, enums and keywords alone."""
     if not needs_windows_paths(exe):
         return rest
-    path_flags = {
-        "--save", "--output", "--output-dir", "--out", "--out-dir",
-        "--filepath", "--output-path", "--save-as",
-    }
     out = list(rest)
-    for i, arg in enumerate(out):
-        if arg in path_flags and i + 1 < len(out) and isinstance(out[i + 1], str) and out[i + 1]:
-            out[i + 1] = to_windows_path(out[i + 1], exe, force_absolute=True)
+    i = 0
+    while i < len(out):
+        kind = PATH_ARGS.get(out[i])
+        if not kind:
+            i += 1
+            continue
+        j = i + 1
+        if kind == "many":
+            while j < len(out) and isinstance(out[j], str) and not out[j].startswith("-"):
+                out[j] = to_windows_path(out[j], exe, force_absolute=True)
+                j += 1
+        else:
+            if j < len(out) and isinstance(out[j], str) and out[j]:
+                if not (kind == "path-or-keyword" and out[j] in PATH_KEYWORDS):
+                    out[j] = to_windows_path(out[j], exe, force_absolute=True)
+            j += 1
+        i = j
     return out
 
 

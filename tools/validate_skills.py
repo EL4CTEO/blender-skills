@@ -94,7 +94,7 @@ def check_skill(d, errs, warns):
         except SyntaxError as e:
             errs.append(f"{py.relative_to(ROOT)}: syntax error {e}")
             continue
-        if py.name == "_bpyx.py":
+        if py.name in {"_bpyx.py", "_proto.py"}:
             continue
         doc = ast.get_docstring(tree) or ""
         if "Usage" not in doc:
@@ -112,10 +112,14 @@ def main():
     skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
     for d in skills:
         rows.append((d.name, check_skill(d, errs, warns)))
-    shared = (ROOT / "shared" / "_bpyx.py").read_bytes()
-    for c in (ROOT / "skills").glob("*/scripts/_bpyx.py"):
-        if c.read_bytes() != shared:
-            errs.append(f"{c.relative_to(ROOT)}: out of sync (run tools/sync_shared.py)")
+    shared = ROOT / "shared"
+    for d in sorted((ROOT / "skills").glob("*/scripts")):
+        if not (d / "_bpyx.py").exists():
+            continue
+        for name in ("_bpyx.py", "_proto.py"):
+            copy = d / name
+            if not copy.exists() or copy.read_bytes() != (shared / name).read_bytes():
+                errs.append(f"{copy.relative_to(ROOT)}: out of sync (run tools/sync_shared.py)")
     total = sum(t or 0 for _, t in rows)
     print(f"{len(skills)} skills, SKILL.md bodies ~{total} tokens total")
     for n, t in rows:

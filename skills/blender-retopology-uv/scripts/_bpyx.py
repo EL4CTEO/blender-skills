@@ -9,11 +9,13 @@ Every skill script follows one contract:
 """
 import argparse
 import json
+import os
 import sys
+from contextlib import contextmanager
 
 import bpy
 
-MARK = "@@JSON@@"
+from _proto import MARK
 
 
 def argv():
@@ -50,7 +52,9 @@ def cli(run, p):
         result = run(**vars(args))
         save = getattr(args, "save", None)
         if save:
-            bpy.ops.wm.save_as_mainfile(filepath=bpy.path.abspath(save))
+            path = bpy.path.abspath(save)
+            ensure_dir(os.path.dirname(path) or ".")
+            run_finished(bpy.ops.wm.save_as_mainfile(filepath=path), "save .blend")
             result["saved"] = save
         emit(result)
     except Exception as e:  # report, don't dump a traceback into agent context
@@ -112,6 +116,89 @@ def set_enum(owner, prop, value):
         setattr(owner, prop, value)
     except TypeError as e:
         raise ValueError(f"{prop}={value!r} invalid: {e}") from None
+
+
+def resolve_object(name):
+    """One object by name, with an actionable error instead of a bare KeyError."""
+    try:
+        return bpy.data.objects[name]
+    except KeyError:
+        raise KeyError(f"object not found: {name}") from None
+
+
+def resolve_objects(names):
+    """Resolve a list of object names; see resolve_object()."""
+    return [resolve_object(n) for n in names]
+
+
+def run_finished(result, what="operator"):
+    """Blender operators return a set; fail loudly unless it contains FINISHED."""
+    if "FINISHED" not in result:
+        raise RuntimeError(f"{what} failed: {sorted(result)}")
+    return result
+
+
+def ensure_dir(path):
+    """Create a directory (accepts blend-relative // paths) and return its absolute form."""
+    resolved = bpy.path.abspath(path)
+    os.makedirs(resolved, exist_ok=True)
+    return resolved
+
+
+def gpu_backend(sc, device="GPU"):
+    """Select a Cycles GPU backend, falling back to CPU. Returns the backend name."""
+    if device == "CPU":
+        sc.cycles.device = "CPU"
+        return "CPU"
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for backend in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
+            try:
+                prefs.compute_device_type = backend
+            except TypeError:
+                continue
+            prefs.refresh_devices()
+            if any(d.type != "CPU" for d in prefs.devices):
+                for d in prefs.devices:
+                    d.use = d.type != "CPU"
+                sc.cycles.device = "GPU"
+                return backend
+    except Exception:
+        pass
+    sc.cycles.device = "CPU"
+    return "CPU"
+
+
+@contextmanager
+def clip_editor_override(clip, mode="TRACKING"):
+    """Borrow the largest area as a Clip Editor and restore its previous state.
+
+    Yields the temp_override context; motion-tracking operators need it.
+    """
+    win = bpy.context.window or (bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None)
+    if win is None:
+        raise RuntimeError("this needs a window: run in a live session (blender-mcp/UI), not -b")
+    area = max(win.screen.areas, key=lambda a: a.width * a.height)
+    saved_type = area.ui_type
+    saved = area.spaces.active
+    saved_clip = getattr(saved, "clip", None)
+    saved_mode = getattr(saved, "mode", None)
+    area.ui_type = "CLIP_EDITOR"
+    try:
+        space = area.spaces.active
+        space.clip, space.mode = clip, mode
+        region = next((r for r in area.regions if r.type == "WINDOW"), None)
+        if region is None:
+            raise RuntimeError("clip editor area has no WINDOW region")
+        yield dict(window=win, screen=win.screen, area=area, region=region,
+                   space_data=space, edit_movieclip=clip)
+    finally:
+        area.ui_type = saved_type
+        space = area.spaces.active
+        if hasattr(space, "clip"):
+            space.clip = saved_clip
+        if hasattr(space, "mode") and saved_mode is not None:
+            space.mode = saved_mode
 
 
 def mesh_tris(ob, evaluated=True):
