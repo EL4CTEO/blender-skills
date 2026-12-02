@@ -77,6 +77,20 @@ class WslBlenderDetectionTests(unittest.TestCase):
                                "--map", "auto", "--map", win("rig.json"),
                                "--cage", "Crate"])
 
+    def test_convert_rest_paths_handles_scalar_paths(self):
+        exe = "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+        rest = ["--hdri", "sky.hdr", "--image", "decal.png", "--spec", "nodes.json",
+                "--curvature-map", "curv.png", "--export-splat", "splat.png",
+                "--texture", "2048", "--cage", "Crate"]
+        with mock.patch.object(run_in_blender, "is_wsl", return_value=True), \
+             mock.patch.object(run_in_blender, "_wslpath", side_effect=lambda style, value: f"WIN:{value}"):
+            out = run_in_blender.convert_rest_paths(rest, exe)
+        win = lambda value: f"WIN:{os.path.abspath(value)}"
+        self.assertEqual(out, ["--hdri", win("sky.hdr"), "--image", win("decal.png"),
+                               "--spec", win("nodes.json"), "--curvature-map", win("curv.png"),
+                               "--export-splat", win("splat.png"),
+                               "--texture", "2048", "--cage", "Crate"])
+
     def test_to_windows_path_does_not_rewrite_blend_relative_or_windows_paths(self):
         exe = "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
         with mock.patch.object(run_in_blender, "is_wsl", return_value=True), \
