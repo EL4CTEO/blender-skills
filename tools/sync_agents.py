@@ -69,7 +69,11 @@ def powershell(data):
 
 
 def render(kind, data):
-    return bash(data) if kind == "bash" else powershell(data)
+    if kind == "bash":
+        return bash(data)
+    # .gitattributes checks .ps1 out as CRLF; generate that form so --check
+    # passes on a fresh clone instead of reporting every Windows file stale.
+    return powershell(data).replace("\n", "\r\n")
 
 
 def main():
@@ -77,7 +81,7 @@ def main():
     stale = []
     for path, kind in OUT.items():
         text = render(kind, data)
-        current = path.read_text("utf-8") if path.exists() else None
+        current = path.read_bytes().decode("utf-8") if path.exists() else None
         if current != text:
             stale.append((path, text))
     if "--check" in sys.argv:
@@ -85,7 +89,7 @@ def main():
             print(f"stale: {path.relative_to(ROOT)}")
         return 1 if stale else 0
     for path, text in stale:
-        path.write_text(text, "utf-8")
+        path.write_bytes(text.encode("utf-8"))
         print(f"synced {path.relative_to(ROOT)}")
     return 0
 
