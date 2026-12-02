@@ -37,7 +37,7 @@ npx @el4cteo/blender-skills --agent all          # every agent below
 npx @el4cteo/blender-skills --project . --skills blender-core,blender-asset-qa
 npx @el4cteo/blender-skills uninstall
 ```
-Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all`, `--project DIR`, `--skills a,b`; `list` prints the skills.
+Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, `--skills a,b`; `list` prints the skills.
 
 **Any agent**
 ```bash
@@ -45,7 +45,7 @@ git clone https://github.com/EL4CTEO/blender-skills
 ./blender-skills/install/install.sh        # macOS / Linux
 .\blender-skills\install\install.ps1       # Windows
 ```
-Installs to `~/.claude/skills` and `~/.agents/skills` (read by Codex, OpenCode, Gemini CLI, Copilot, Cursor). Options: `--agent claude|codex|opencode|gemini|copilot|cursor|all`, `--project DIR`, `--skills a,b`, `--uninstall` (PowerShell: `-Agent`, `-Project`, `-Skills`, `-Uninstall`).
+Installs to `~/.claude/skills` and `~/.agents/skills` (read by Codex, OpenCode, Gemini CLI, Copilot, Cursor). Options: `--agent claude|agents|codex|opencode|gemini|copilot|cursor|all|auto`, `--project DIR`, `--skills a,b`, `--uninstall` (PowerShell: `-Agent`, `-Project`, `-Skills`, `-Uninstall`). `auto` detects the agent from the environment and project files.
 
 ## Skills
 
@@ -95,8 +95,8 @@ Same model, same prompts: **[see the comparison](https://el4cteo.github.io/blend
 ## Development
 
 ```bash
-python tools/validate_skills.py   # spec + token budget checks
-python tools/run_tests.py         # 79 headless Blender tests (BLENDER_EXE to override)
+python3 tools/validate_skills.py   # spec + token budget checks
+python3 tools/run_tests.py         # headless Blender test suite (BLENDER_EXE to override)
 ```
 
 ## Sponsors

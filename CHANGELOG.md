@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+- `run_in_blender`: finds a Windows Blender install from WSL2 and converts the skill's path arguments; `BLENDER_EXE` now also accepts a Windows path.
+- Installers (npm, `install.sh`, `install.ps1`): `--agent auto` detects the agent from the environment and project files.
+- `batch_process`: refuses to replace the open file in a live session unless `allow_live=True`.
+- `track_camera`: fully restores the borrowed Clip Editor area when done.
+
 ## [1.4.0] - 2026-12-01
 - npm: `npx @el4cteo/blender-skills` installs the skills for Claude Code, Codex, OpenCode, Gemini CLI, Copilot and Cursor (`--agent`, `--project`, `--skills`, `uninstall`, `list`).
 

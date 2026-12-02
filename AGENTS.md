@@ -40,7 +40,8 @@ This repo contains Agent Skills (`skills/<name>/SKILL.md`, agentskills.io format
 | blender-workflow-recipes | end-to-end playbooks |
 
 ## Working on this repo
-- Shared helper: edit `shared/_bpyx.py` only, then run `python tools/sync_shared.py`.
-- Validate: `python tools/validate_skills.py` (spec, token budgets, links, script contract).
-- Test: `python tools/run_tests.py [filter]` (needs Blender 5.3 or 5.2 LTS; set `BLENDER_EXE` if it isn't found). Set `BAS_SKIP_GPU=1` on machines without a GPU.
+- Shared helper: edit `shared/_bpyx.py` or `shared/_proto.py` only, then run `python3 tools/sync_shared.py`.
+- Installer targets: edit `agents.json` only, then run `python3 tools/sync_agents.py`.
+- Validate: `python3 tools/validate_skills.py` (spec, token budgets, links, script contract).
+- Test: `python3 tools/run_tests.py [filter]` (needs Blender 5.3 or 5.2 LTS; set `BLENDER_EXE` if it isn't found). Set `BAS_SKIP_GPU=1` on machines without a GPU.
 - Keep each SKILL.md ≤ ~2.5k tokens and each description ≤ 400 chars. Verify every API claim against a running Blender 5.3 before writing it, and keep scripts working on 5.2 LTS.
