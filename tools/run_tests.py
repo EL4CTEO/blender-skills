@@ -9,7 +9,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "skills" / "blender-core" / "scripts"))
-from run_in_blender import find_blender  # noqa: E402
+from run_in_blender import find_blender, to_windows_path  # noqa: E402
 
 
 def main():
@@ -17,8 +17,9 @@ def main():
     if not exe:
         print("Blender not found; set BLENDER_EXE")
         return 2
+    script = str(ROOT / "tests" / "run_all.py")
     cmd = [exe, "-b", "--factory-startup", "--python-exit-code", "1",
-           "-P", str(ROOT / "tests" / "run_all.py"), "--", *sys.argv[1:]]
+           "-P", to_windows_path(script, exe, force_absolute=True), "--", *sys.argv[1:]]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = p.stdout.splitlines()
     start = next((i for i, ln in enumerate(out) if ln.startswith(("PASS", "FAIL", "SKIP"))), len(out))
