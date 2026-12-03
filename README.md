@@ -99,6 +99,16 @@ python tools/validate_skills.py   # spec + token budget checks
 python tools/run_tests.py         # 79 headless Blender tests (BLENDER_EXE to override)
 ```
 
+## Star History
+
+<a href="https://star-history.com/#EL4CTEO/blender-skills&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=EL4CTEO/blender-skills&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=EL4CTEO/blender-skills&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=EL4CTEO/blender-skills&type=Date" />
+  </picture>
+</a>
+
 ## Contributors
 
 <a href="https://github.com/EL4CTEO/blender-skills/graphs/contributors"><img src="https://contrib.rocks/image?repo=EL4CTEO/blender-skills" alt="Contributors"></a>
