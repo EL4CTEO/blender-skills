@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.1] - 2026-12-03
+- `run_in_blender`: finds a Windows Blender from WSL2, converts WSL paths for `blender.exe`; `BLENDER_EXE` still overrides (#22, thanks @sandikodev).
+- npm installer: `--agent auto` detects the agent in use (#22).
+
 ## [1.4.0] - 2026-12-01
 - npm: `npx @el4cteo/blender-skills` installs the skills for Claude Code, Codex, OpenCode, Gemini CLI, Copilot and Cursor (`--agent`, `--project`, `--skills`, `uninstall`, `list`).
 

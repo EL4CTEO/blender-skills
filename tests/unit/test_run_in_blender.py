@@ -19,6 +19,7 @@ spec.loader.exec_module(run_in_blender)
 
 
 class WslBlenderDetectionTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "WSL detection only applies on POSIX hosts")
     def test_finds_windows_blender_on_wsl_mounts(self):
         with tempfile.TemporaryDirectory() as td:
             mount_root = os.path.join(td, "mnt")

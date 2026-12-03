@@ -1,6 +1,6 @@
 {
   "name": "@el4cteo/blender-skills",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "28 tested Blender skills for AI coding agents (Claude Code, Codex, OpenCode, Gemini CLI, Copilot, Cursor): npx @el4cteo/blender-skills installs them.",
   "bin": {
     "blender-skills": "bin/blender-skills.js"

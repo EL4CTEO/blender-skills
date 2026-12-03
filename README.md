@@ -99,6 +99,10 @@ python tools/validate_skills.py   # spec + token budget checks
 python tools/run_tests.py         # 79 headless Blender tests (BLENDER_EXE to override)
 ```
 
+## Contributors
+
+<a href="https://github.com/EL4CTEO/blender-skills/graphs/contributors"><img src="https://contrib.rocks/image?repo=EL4CTEO/blender-skills" alt="Contributors"></a>
+
 ## Sponsors
 
 Free and open source. If it saves you time, [sponsoring](https://github.com/sponsors/EL4CTEO) keeps it maintained. Company sponsors get a logo and link here, no paid recommendations.
