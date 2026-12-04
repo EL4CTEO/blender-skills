@@ -28,3 +28,28 @@ def test_batch_convert_report_script_shard():
     qa = str(ROOT / "skills/blender-asset-qa/scripts/qa_check.py")
     r = bp.run(inp=str(src), op="script", script=qa, kwargs={"uv": False}, shard="0/2")
     assert r["files"] == 2 and all("pass" in x["result"] for x in r["results"]), r
+
+
+def test_batch_conversion_rejects_input_overwrites_and_output_collisions():
+    first = TMP / "batch_collision_a"
+    second = TMP / "batch_collision_b"
+    first.mkdir(exist_ok=True)
+    second.mkdir(exist_ok=True)
+    fx.cube("SM_Original")
+    files = [first / "same.blend", second / "same.blend"]
+    for path in files:
+        bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True)
+    originals = [path.read_bytes() for path in files]
+    bp = skill_module("blender-pipeline-automation", "batch_process")
+
+    result = bp.run(inp=[str(path) for path in files], op="convert", to="blend")
+    assert not result["ok"] and len(result["failed"]) == 2, result
+    assert all("overwrite an input" in item["error"] for item in result["results"])
+    assert [path.read_bytes() for path in files] == originals
+
+    out = TMP / "batch_collision_output"
+    for shard in ("0/2", "1/2"):
+        result = bp.run(inp=[str(path) for path in files], op="convert", to="glb", out=str(out), shard=shard)
+        assert not result["ok"] and len(result["failed"]) == 1, result
+        assert "same output path" in result["results"][0]["error"]
+    assert not out.exists()

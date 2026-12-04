@@ -21,6 +21,7 @@ blender -b -P scripts/batch_process.py -- --in src/ --op script --script ../blen
     --kwargs '{"rename":true}' --save-to processed/                                      # LODs for every file
 ```
 Each file is streamed as one JSON line with `ok`, timing and results. Failures don't stop the batch, and the summary lists them. **Parallel**: start N processes with `--shard 0/N` … `--shard N-1/N` (Blender uses one core for Python, so processes scale with CPU/GPU count).
+Conversion reports an error for each output that would replace an input or collide with another input's output, including across shards. Use a separate output directory to keep inputs intact. Give inputs unique basenames if they share an output directory.
 
 ## Headless CLI essentials
 | Flag | Meaning |

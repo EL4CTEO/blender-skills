@@ -16,7 +16,19 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 if ($PSBoundParameters.ContainsKey("Project")) { $Scope = "project" }
+$Agent = @($Agent -split "," | ForEach-Object { $_.Trim() })
+foreach ($a in $Agent) {
+    if ($a -notin @("claude", "agents", "codex", "opencode", "gemini", "copilot", "cursor", "all")) { throw "unknown agent '$a'" }
+}
 if ($Agent -contains "all") { $Agent = @("claude", "agents", "opencode", "gemini", "copilot", "cursor") }
+$Skills = @($Skills -split "," | ForEach-Object { $_.Trim() })
+$selected = @(Get-ChildItem -Directory -LiteralPath (Join-Path $Root "skills") | Where-Object {
+    Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md") -PathType Leaf
+})
+foreach ($name in $Skills) {
+    if ($selected.Name -notcontains $name) { throw "unknown skill '$name'" }
+}
+if ($Skills.Count) { $selected = @($selected | Where-Object { $Skills -contains $_.Name }) }
 
 function Get-Target([string]$a) {
     $u = $HOME; $p = $Project
@@ -34,20 +46,24 @@ function Get-Target([string]$a) {
     return $map[$k]
 }
 
+$seen = @{}
 foreach ($a in $Agent) {
     $dst = Get-Target $a
-    New-Item -ItemType Directory -Force $dst | Out-Null
+    if ($seen.ContainsKey($dst)) { continue }
+    $seen[$dst] = $true
+    if (-not $Uninstall) { New-Item -ItemType Directory -Force -Path $dst | Out-Null }
     $n = 0
-    foreach ($s in Get-ChildItem -Directory (Join-Path $Root "skills")) {
-        if ($Skills.Count -and -not ($Skills -contains $s.Name)) { continue }
+    foreach ($s in $selected) {
         $target = Join-Path $dst $s.Name
-        if (Test-Path $target) {
-            $item = Get-Item $target -Force
-            if ($item.LinkType) { $item.Delete() } else { Remove-Item -Recurse -Force $target }
+        $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+        if ($item) {
+            if ($item.LinkType) { $item.Delete() } else { Remove-Item -LiteralPath $target -Recurse -Force }
+        } elseif ($Uninstall) {
+            continue
         }
         if (-not $Uninstall) {
             if ($Link) { New-Item -ItemType Junction -Path $target -Target $s.FullName | Out-Null }
-            else { Copy-Item -Recurse $s.FullName $target -Exclude "__pycache__" }
+            else { Copy-Item -LiteralPath $s.FullName -Destination $target -Recurse -Exclude "__pycache__" }
         }
         $n++
     }

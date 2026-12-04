@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import time
+from collections import Counter
 
 import bpy
 
@@ -60,10 +61,12 @@ def gather(inp):
 def load(path):
     ext = os.path.splitext(path)[1].lower()
     if ext == ".blend":
-        bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
+        result = bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        IMPORTERS[ext](path)
+        result = IMPORTERS[ext](path)
+    if result != {"FINISHED"}:
+        raise RuntimeError(f"could not load {path}: {sorted(result)}")
 
 
 def inventory():
@@ -96,12 +99,41 @@ def _module(path):
 
 def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_to=None, shard=None,
         set=None, stream=False, **_):  # noqa: A002
-    files = gather(inp)
-    if shard:
-        i, n = (int(x) for x in shard.split("/"))
-        files = files[i::n]
+    if op not in {"report", "convert", "script"}:
+        raise ValueError(f"unknown batch operation: {op}")
+    if not inp:
+        raise ValueError("--in needs at least one path")
+    files = list(dict.fromkeys(os.path.abspath(path) for path in gather(inp)))
+    if not files:
+        raise ValueError("no supported input files matched --in")
     out_dir = os.path.abspath(bpy.path.abspath(out)) if out else None
-    if out_dir:
+    destinations, conflicts = {}, {}
+    if op == "convert":
+        if to not in EXPORTERS:
+            raise ValueError(f"unknown export format: {to}")
+        destinations = {
+            path: os.path.join(out_dir or os.path.dirname(path),
+                               os.path.splitext(os.path.basename(path))[0] + "." + to)
+            for path in files
+        }
+        # Check the whole batch before sharding so two workers cannot claim the same output.
+        inputs = {os.path.normcase(os.path.realpath(path)) for path in files}
+        output_keys = {src: os.path.normcase(os.path.realpath(dst)) for src, dst in destinations.items()}
+        counts = Counter(output_keys.values())
+        for src, key in output_keys.items():
+            if key in inputs:
+                conflicts[src] = "output would overwrite an input file"
+            elif counts[key] > 1:
+                conflicts[src] = "multiple inputs map to the same output path"
+    if shard:
+        try:
+            i, n = (int(x) for x in shard.split("/"))
+            if not 0 <= i < n:
+                raise ValueError
+        except ValueError:
+            raise ValueError("--shard must be i/n with 0 <= i < n") from None
+        files = files[i::n]
+    if out_dir and op == "convert" and any(path not in conflicts for path in files):
         os.makedirs(out_dir, exist_ok=True)
     kw = json.loads(kwargs) if isinstance(kwargs, str) else (kwargs or {})
     exp_kw = dict(x.split("=", 1) for x in set or [])
@@ -112,12 +144,13 @@ def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_
         rec = {"file": f}
         t = time.time()
         try:
+            if f in conflicts:
+                raise ValueError(f"{conflicts[f]}: {destinations[f]}")
             load(f)
             if op == "report":
                 rec.update(inventory())
             elif op == "convert":
-                name = os.path.splitext(os.path.basename(f))[0] + "." + ("usdz" if to == "usdz" else to)
-                dst = os.path.join(out_dir or os.path.dirname(f), name)
+                dst = destinations[f]
                 res = EXPORTERS[to](dst, exp_kw)
                 rec.update(out=dst, ok=res == {"FINISHED"} and os.path.exists(dst))
             elif op == "script":

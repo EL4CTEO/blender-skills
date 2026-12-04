@@ -18,7 +18,41 @@ jobs:
       - run: python -m unittest tests.unit.test_run_in_blender
       - run: python tools/trigger_check.py
       - run: node --test bin/blender-skills.test.js
-      - run: bash install/install.sh --project "$RUNNER_TEMP/p" --agent all --copy
+      - name: Bash installer smoke test
+        run: |
+          project="$RUNNER_TEMP/blender skills"
+          if ./install/install.sh --project "$project" --agent claude --agent typo; then exit 1; fi
+          test ! -e "$project"
+          ./install/install.sh --project "$project" --agent all --copy
+          test -f "$project/.agents/skills/blender-core/SKILL.md"
+          ./install/install.sh --project "$project" --agent all --uninstall
+          test ! -e "$project/.agents/skills/blender-core"
+          ./install/install.sh --project "$project" --agent codex --skills blender-core
+          test -L "$project/.agents/skills/blender-core"
+          ./install/install.sh --project "$project" --agent codex --uninstall
+          test ! -L "$project/.agents/skills/blender-core"
+          test -f skills/blender-core/SKILL.md
+
+  windows-installers:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test bin/blender-skills.test.js
+      - name: PowerShell installer smoke test
+        shell: powershell
+        run: |
+          $project = Join-Path $env:RUNNER_TEMP 'blender skills [test]'
+          $target = Join-Path $project '.agents/skills/blender-core'
+          .\install\install.ps1 -Project $project -Agent 'agents, codex' -Skills 'blender-core,blender-asset-qa'
+          if (!(Test-Path -LiteralPath (Join-Path $target 'SKILL.md'))) { throw 'Copy failed' }
+          .\install\install.ps1 -Project $project -Agent codex -Skills blender-core -Link
+          if ((Get-Item -LiteralPath $target).LinkType -ne 'Junction') { throw 'Link failed' }
+          .\install\install.ps1 -Project $project -Agent codex -Skills blender-core -Uninstall
+          if (Test-Path -LiteralPath $target) { throw 'Uninstall failed' }
+          if (!(Test-Path -LiteralPath 'skills/blender-core/SKILL.md')) { throw 'Source went missing' }
 
   blender-tests:
     runs-on: ubuntu-latest
