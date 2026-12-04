@@ -96,7 +96,7 @@ Same model, same prompts: **[see the comparison](https://el4cteo.github.io/blend
 
 ```bash
 python tools/validate_skills.py   # spec + token budget checks
-python tools/run_tests.py         # 79 headless Blender tests (BLENDER_EXE to override)
+python tools/run_tests.py         # headless Blender tests (BLENDER_EXE to override)
 ```
 
 ## Star History

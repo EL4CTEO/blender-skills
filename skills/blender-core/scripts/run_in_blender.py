@@ -12,6 +12,7 @@ Usage:
   python run_in_blender.py --which          # print the Blender path it would use
 Exit code: 0 ok, 1 script error, 2 Blender not found.
 """
+import argparse
 import glob
 import json
 import os
@@ -167,51 +168,75 @@ def convert_rest_paths(rest, exe):
     path_flags = {
         "--save", "--output", "--output-dir", "--out", "--out-dir",
         "--filepath", "--output-path", "--save-as",
+        "--save-to", "--script", "--audio", "--hdri", "--image", "--spec",
+        "--heightmap", "--export-heightmap", "--export-splat", "--export-points",
+        "--curvature-map", "--ao-map", "--map",
     }
-    out = list(rest)
-    for i, arg in enumerate(out):
-        if arg in path_flags and i + 1 < len(out) and isinstance(out[i + 1], str) and out[i + 1]:
-            out[i + 1] = to_windows_path(out[i + 1], exe, force_absolute=True)
+    list_flags = {"--in", "--clips", "--textures"}
+    value_flags = path_flags | list_flags
+
+    def convert(flag, value):
+        if flag == "--map" and value == "auto":
+            return value
+        return to_windows_path(value, exe)
+
+    out, pending = [], None
+    for arg in rest:
+        if arg == "--":
+            out.extend(rest[len(out):])
+            break
+        if arg.startswith("-"):
+            flag, equals, value = arg.partition("=")
+            if equals and flag in value_flags:
+                arg = flag + equals + convert(flag, value)
+            pending = flag if not equals and flag in value_flags else None
+        elif pending:
+            arg = convert(pending, arg)
+            if pending in path_flags:
+                pending = None
+        out.append(arg)
     return out
 
 
 def main():
-    a = sys.argv[1:]
-    rest = []
-    if "--" in a:
-        i = a.index("--")
-        a, rest = a[:i], a[i + 1:]
-    expr = a[a.index("--expr") + 1] if "--expr" in a and a.index("--expr") + 1 < len(a) else None
-    a = [x if x is expr else unmangle(x) for x in a]
-    rest = [unmangle(x) for x in rest]
+    argv = sys.argv[1:]
+    end = argv.index("--") if "--" in argv else len(argv)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1], allow_abbrev=False)
+    parser.add_argument("--blend", metavar="FILE")
+    parser.add_argument("--user-prefs", action="store_true")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--which", action="store_true", help="print the Blender executable path")
+    mode.add_argument("--expr", help="run a Python expression")
+    mode.add_argument("script", metavar="SCRIPT.py", nargs="?", help="skill script to run")
+    args = parser.parse_args(argv[:end])
+    rest = [unmangle(arg) for arg in argv[end + 1:]]
     exe = find_blender()
     if not exe:
         print(json.dumps({"ok": False, "error": "Blender not found; set BLENDER_EXE"}))
         return 2
-    if "--which" in a:
+    if args.which:
         print(exe)
         return 0
     cmd = [exe, "-b"]
-    if "--blend" in a:
-        blend = a[a.index("--blend") + 1]
-        cmd.append(to_windows_path(blend, exe, force_absolute=True))
-    if "--user-prefs" not in a:
+    if not args.user_prefs:
         cmd.append("--factory-startup")
+    if args.blend:
+        cmd.append(to_windows_path(unmangle(args.blend), exe))
     cmd += ["--python-exit-code", "1"]
-    if "--expr" in a:
-        cmd += ["--python-expr", a[a.index("--expr") + 1]]
+    if args.expr is not None:
+        cmd += ["--python-expr", args.expr]
     else:
-        scripts = [x for x in a if x.endswith(".py")]
-        if not scripts:
-            print(__doc__)
-            return 1
-        cmd += ["-P", to_windows_path(scripts[0], exe, force_absolute=True)]
+        cmd += ["-P", to_windows_path(unmangle(args.script), exe)]
     cmd += ["--"] + convert_rest_paths(rest, exe)
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as exc:
+        print(json.dumps({"ok": False, "error": f"Could not start Blender: {exc}"}))
+        return 2
     out = [ln[len(MARK):] for ln in p.stdout.splitlines() if ln.startswith(MARK)]
     if out:
         print("\n".join(out))
-    elif "--expr" in a:
+    elif args.expr is not None:
         # free-form expression: show stdout minus Blender banner noise
         noise = ("Blender ", "Read prefs", "Read blend", "Blender quit", "Color management")
         print("\n".join(ln for ln in p.stdout.splitlines() if ln and not ln.startswith(noise)))

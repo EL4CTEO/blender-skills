@@ -7,20 +7,40 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AGENTS=() SCOPE=user PROJECT="$PWD" MODE=link UNINSTALL=0 ONLY=""
+fail() { printf '%s\n' "blender-skills: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case "$1" in
+    --agent|--scope|--project|--skills)
+      [[ -n "${2:-}" && "$2" != -* ]] || fail "$1 needs a value" ;;
+  esac
+  case "$1" in
     --agent) AGENTS+=("$2"); shift 2 ;;
-    --scope) SCOPE="$2"; shift 2 ;;
-    --project) mkdir -p "$2"; PROJECT="$(cd "$2" && pwd)"; SCOPE=project; shift 2 ;;
+    --scope)
+      [[ "$2" == user || "$2" == project ]] || fail "unknown scope '$2'"
+      SCOPE="$2"; shift 2 ;;
+    --project) PROJECT="$2"; SCOPE=project; shift 2 ;;
     --copy) MODE=copy; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --skills) ONLY="$2"; shift 2 ;;
     -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
-    *) echo "unknown arg $1"; exit 1 ;;
+    *) fail "unknown argument '$1'" ;;
   esac
 done
-[ ${#AGENTS[@]} -eq 0 ] && AGENTS=(claude agents)
+[[ -n "${AGENTS[*]:-}" ]] || AGENTS=(claude agents)
+for agent in "${AGENTS[@]}"; do
+  case "$agent" in
+    claude|agents|codex|opencode|gemini|copilot|cursor|all) ;;
+    *) fail "unknown agent '$agent'" ;;
+  esac
+done
 [[ " ${AGENTS[*]} " == *" all "* ]] && AGENTS=(claude agents opencode gemini copilot cursor)
+if [[ -n "$ONLY" ]]; then
+  IFS=, read -r -a selected <<< "$ONLY"
+  [[ -n "${selected[*]:-}" ]] || fail "--skills needs at least one skill name"
+  for name in "${selected[@]}"; do
+    [[ "$name" != */* && -f "$ROOT/skills/$name/SKILL.md" ]] || fail "unknown skill '$name'"
+  done
+fi
 
 target() {  # $1 agent -> skills dir
   local u="$HOME" p="$PROJECT"
@@ -31,18 +51,25 @@ target() {  # $1 agent -> skills dir
     gemini:user) echo "$u/.gemini/skills" ;;      gemini:project) echo "$p/.gemini/skills" ;;
     copilot:user) echo "$u/.copilot/skills" ;;    copilot:project) echo "$p/.github/skills" ;;
     cursor:user) echo "$u/.cursor/skills" ;;      cursor:project) echo "$p/.cursor/skills" ;;
-    *) echo "unknown agent $1" >&2; exit 1 ;;
+    *) fail "unknown agent '$1'" ;;
   esac
 }
 
+SEEN=" "
 for a in "${AGENTS[@]}"; do
-  dst="$(target "$a")"; mkdir -p "$dst"; n=0
+  [[ "$a" != codex ]] || a=agents
+  [[ "$SEEN" != *" $a "* ]] || continue
+  SEEN="$SEEN$a "
+  dst="$(target "$a")"; n=0
+  if [ $UNINSTALL -eq 0 ]; then mkdir -p -- "$dst"; fi
   for s in "$ROOT"/skills/*/; do
     name="$(basename "$s")"
+    [ -f "$s/SKILL.md" ] || continue
     [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]] && continue
-    rm -rf "${dst:?}/$name"
+    if [ $UNINSTALL -eq 1 ] && [[ ! -e "$dst/$name" && ! -L "$dst/$name" ]]; then continue; fi
+    rm -rf -- "${dst:?}/$name"
     if [ $UNINSTALL -eq 0 ]; then
-      if [ $MODE = link ]; then ln -s "${s%/}" "$dst/$name"; else cp -R "${s%/}" "$dst/$name"; fi
+      if [ $MODE = link ]; then ln -s -- "${s%/}" "$dst/$name"; else cp -R -- "${s%/}" "$dst/$name"; fi
     fi
     n=$((n+1))
   done

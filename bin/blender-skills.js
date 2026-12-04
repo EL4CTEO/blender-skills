@@ -83,26 +83,34 @@ function targetDir(agent, project) {
     copilot: [".github", "skills"],
     cursor: [".cursor", "skills"],
   };
-  if (!user[agent]) throw new Error(`unknown agent "${agent}" (${[...ALL, "codex", "all", "auto"].join(", ")})`);
   return project ? path.join(project, ...proj[agent]) : path.join(...user[agent]);
 }
 
 function parse(argv) {
   const o = { cmd: "install", agents: [], project: "", skills: [] };
   const need = (i, flag) => {
-    if (i + 1 >= argv.length || argv[i + 1].startsWith("-")) throw new Error(`${flag} needs a value`);
+    if (!argv[i + 1]?.trim() || argv[i + 1].startsWith("-")) throw new Error(`${flag} needs a value`);
     return argv[i + 1];
+  };
+  const csv = (i, flag) => {
+    const values = need(i, flag).split(",").map((value) => value.trim()).filter(Boolean);
+    if (!values.length) throw new Error(`${flag} needs a value`);
+    return values;
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (["install", "uninstall", "list"].includes(a) && i === 0) o.cmd = a;
-    else if (a === "--agent") o.agents.push(...need(i++, a).split(",").filter(Boolean));
+    else if (a === "--agent") o.agents.push(...csv(i++, a));
     else if (a === "--project") o.project = path.resolve(need(i++, a));
-    else if (a === "--skills") o.skills.push(...need(i++, a).split(",").filter(Boolean));
+    else if (a === "--skills") o.skills.push(...csv(i++, a));
     else if (a === "--uninstall") o.cmd = "uninstall";
     else if (a === "-h" || a === "--help") o.cmd = "help";
     else if (a === "-v" || a === "--version") o.cmd = "version";
     else throw new Error(`unknown argument "${a}"`);
+  }
+  const supported = [...ALL, "codex", "all", "auto"];
+  for (const agent of o.agents) {
+    if (!supported.includes(agent)) throw new Error(`unknown agent "${agent}" (${supported.join(", ")})`);
   }
   if (!o.agents.length) o.agents = ["claude", "agents"];
   if (o.agents.includes("all")) o.agents = ALL;
@@ -115,6 +123,42 @@ function available() {
     .filter((d) => d.isDirectory() && fs.existsSync(path.join(SKILLS, d.name, "SKILL.md")))
     .map((d) => d.name)
     .sort();
+}
+
+function installSkill(name, dst) {
+  const to = path.join(dst, name);
+  const staging = fs.mkdtempSync(path.join(dst, ".blender-skills-"));
+  const next = path.join(staging, "new");
+  const previous = path.join(staging, "previous");
+  let keepPrevious = false;
+  try {
+    fs.cpSync(path.join(SKILLS, name), next, {
+      recursive: true,
+      filter: (src) => !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/.test(src),
+    });
+    try {
+      fs.renameSync(to, previous);
+      keepPrevious = true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    try {
+      fs.renameSync(next, to);
+    } catch (error) {
+      if (keepPrevious) {
+        try {
+          fs.renameSync(previous, to);
+        } catch (restoreError) {
+          throw new Error(`${error.message}; previous skill kept at ${previous}: ${restoreError.message}`);
+        }
+        keepPrevious = false;
+      }
+      throw error;
+    }
+    keepPrevious = false;
+  } finally {
+    if (!keepPrevious) fs.rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 function main(argv) {
@@ -134,17 +178,22 @@ function main(argv) {
     if (seen.has(dst)) continue; // codex and agents share a folder
     seen.add(dst);
     if (o.cmd === "install") fs.mkdirSync(dst, { recursive: true });
+    let count = 0;
     for (const name of chosen) {
       const to = path.join(dst, name);
-      fs.rmSync(to, { recursive: true, force: true });
-      if (o.cmd === "install") {
-        fs.cpSync(path.join(SKILLS, name), to, {
-          recursive: true,
-          filter: (src) => !/(^|[\\/])__pycache__([\\/]|$)|\.pyc$/.test(src),
-        });
+      if (o.cmd === "uninstall") {
+        try {
+          fs.rmSync(to, { recursive: true });
+          count++;
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      } else {
+        installSkill(name, dst);
+        count++;
       }
     }
-    console.log(`${o.cmd === "install" ? "installed" : "removed"} ${chosen.length} skills -> ${dst} (${agent})`);
+    console.log(`${o.cmd === "install" ? "installed" : "removed"} ${count} skills -> ${dst} (${agent})`);
   }
 }
 
