@@ -21,12 +21,17 @@ jobs:
       - name: Bash installer smoke test
         run: |
           project="$RUNNER_TEMP/blender skills"
-          if bash install/install.sh --project "$project" --agent claude --agent typo; then exit 1; fi
+          if ./install/install.sh --project "$project" --agent claude --agent typo; then exit 1; fi
           test ! -e "$project"
-          bash install/install.sh --project "$project" --agent all --copy
+          ./install/install.sh --project "$project" --agent all --copy
           test -f "$project/.agents/skills/blender-core/SKILL.md"
-          bash install/install.sh --project "$project" --agent all --uninstall
+          ./install/install.sh --project "$project" --agent all --uninstall
           test ! -e "$project/.agents/skills/blender-core"
+          ./install/install.sh --project "$project" --agent codex --skills blender-core
+          test -L "$project/.agents/skills/blender-core"
+          ./install/install.sh --project "$project" --agent codex --uninstall
+          test ! -L "$project/.agents/skills/blender-core"
+          test -f skills/blender-core/SKILL.md
 
   windows-installers:
     runs-on: windows-latest

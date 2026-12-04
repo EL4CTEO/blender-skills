@@ -3,6 +3,7 @@
 ## [1.4.2] - 2026-12-04
 - The Blender runner converts more file arguments for WSL, including texture lists, batch inputs, and inline `--flag=value` paths. Invalid runner arguments show usage, and Blender starts with factory preferences before opening an input file.
 - The npm, Bash, and PowerShell installers validate selections before writing to the target. Uninstall counts actual removals. The npm installer restores the previous skill if a replacement fails.
+- The documented `./install/install.sh` command works directly from a fresh clone, and npm packages exclude Python bytecode and installer tests.
 - Batch conversion rejects outputs that would overwrite an input or collide across shards, reports failed loads, and gives clearer errors for empty inputs and invalid shards.
 - Added Windows installer smoke checks and regression tests for WSL paths, installer rollback, and batch conversion collisions.
 
