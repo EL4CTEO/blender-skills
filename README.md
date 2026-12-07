@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/banner.png" width="420" alt="Blender Agent Skills"></p>
 
-<p align="center">28 tested Blender skills for AI coding agents: Claude Code, Codex, OpenCode, Gemini CLI, Copilot, Cursor.</p>
+<p align="center">29 tested Blender skills for AI coding agents: Claude Code, Codex, OpenCode, Gemini CLI, Copilot, Cursor.</p>
 
 <p align="center"><a href="https://trendshift.io/repositories/309530" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/309530/daily?language=Python" alt="EL4CTEO/blender-skills on Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a></p>
 
@@ -79,6 +79,7 @@ Installs to `~/.claude/skills` and `~/.agents/skills` (read by Codex, OpenCode, 
 | `blender-pipeline-automation` | Batch jobs, file conversion |
 | `blender-asset-qa` | Z-fighting, floating parts, normals, weights, textures |
 | `blender-workflow-recipes` | Complete asset playbooks |
+| `blender-ai-generation` | Text/image to 3D with Meshy, imported clean |
 
 ## Try it
 

@@ -40,6 +40,7 @@ metadata:
 | Batch/headless pipelines, file conversion | `blender-pipeline-automation` |
 | Checking a mesh/asset before delivery (always) | `blender-asset-qa` |
 | End-to-end playbooks (prop, character, Roblox, product shot) | `blender-workflow-recipes` |
+| Generate a mesh from a text prompt or image (AI, Meshy) | `blender-ai-generation` |
 
 ## Execute
 **Live (blender-mcp `execute_blender_code`)**: work in small steps and print only what you need. To call a skill script, import it:

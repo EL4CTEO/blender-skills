@@ -38,6 +38,7 @@ This repo contains Agent Skills (`skills/<name>/SKILL.md`, agentskills.io format
 | blender-pipeline-automation | headless batch, conversion, CI |
 | blender-asset-qa | review gate: z-fighting, floating parts, normals, UVs, weights |
 | blender-workflow-recipes | end-to-end playbooks |
+| blender-ai-generation | text/image to 3D (Meshy), clean import |
 
 ## Working on this repo
 - Shared helper: edit `shared/_bpyx.py` only, then run `python tools/sync_shared.py`.

@@ -13,6 +13,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = [
+    ("generate a 3d model of a treasure chest from a text prompt with AI", "blender-ai-generation"),
+    ("turn this reference image into a 3d mesh with meshy", "blender-ai-generation"),
     ("rig my character with rigify and fix the weight painting", "blender-character-rigging"),
     ("bake a normal map from the high poly sculpt onto the low poly", "blender-texture-baking"),
     ("export this skeletal mesh to unreal engine", "blender-export-pipelines"),
