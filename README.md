@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/EL4CTEO/blender-skills" alt="MIT"></a>
 </p>
 
-Give your coding agent **28 Blender skills** and **45 headless tools** to build scenes, animate, render and verify exports in **Blender 5.2 LTS and 5.3**.
+Give your coding agent **29 Blender skills** and **45 headless tools** to build scenes, animate, render and verify exports in **Blender 5.2 LTS and 5.3**.
 
 Each skill teaches the agent how to approach a Blender task, which tools to run and how to check the result. Work on a saved `.blend` in the background or connect a live Blender session to include unsaved edits.
 
@@ -94,6 +94,7 @@ Without skills on the left, with skills on the right. Drag the slider on the [ca
 | [`blender-addon-development`](skills/blender-addon-development/SKILL.md) | Build an extension and check registration and teardown |
 | [`blender-pipeline-automation`](skills/blender-pipeline-automation/SKILL.md) | Convert or audit a folder with per-file JSON results |
 | [`blender-asset-qa`](skills/blender-asset-qa/SKILL.md) | Check topology, UVs, weights, missing textures and multi-angle previews |
+| [`blender-ai-generation`](skills/blender-ai-generation/SKILL.md) | Generate a mesh from text or images with Meshy |
 
 ## Run a first check
 
