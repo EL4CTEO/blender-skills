@@ -3,6 +3,8 @@
 Presets: roblox (FBX), roblox_gltf, unity (FBX), unity_skeletal, unreal (FBX), unreal_skeletal,
 godot (GLB), web (GLB + meshopt + WebP), gltf (plain GLB), usd (USDZ/USD).
 Selection: --objects (children included) or --collection; default = selected/visible meshes+armatures.
+Hidden / viewport-disabled / unselectable members (e.g. LODs from make_lods) are shown for the export and
+restored after; `objects` in the report lists what was really written.
 --batch exports each top-level object to its own file at the world origin.
 Usage:
   blender -b f.blend -P export_asset.py -- --preset unreal --objects SM_Crate --out //export/SM_Crate.fbx
@@ -10,6 +12,7 @@ Usage:
   MCP: import export_asset; print(export_asset.run(preset="godot", objects=["Hero"], out="//export/Hero.glb"))
 GLB results include a parsed summary (meshes, materials, images, animations, skins, extensions).
 """
+import contextlib
 import json
 import os
 import struct
@@ -90,6 +93,34 @@ def _gather(objects, collection):
     return list(dict.fromkeys(out))
 
 
+@contextlib.contextmanager
+def _revealed(members):
+    """Make `members` exportable (hidden LODs, viewport-disabled, unselectable, render-disabled).
+
+    select_set() silently does nothing on such objects (and USD skips render-hidden ones), so they would
+    drop out of the file while the report still listed them. Every flag is put back on exit, also after
+    an error. Members outside the active view layer (excluded collection, other scene) cannot be
+    revealed: they are left out of the export with a warning.
+    """
+    saved = []
+    try:
+        for m in members:
+            try:
+                hid = m.hide_get()
+            except RuntimeError:  # not in the active view layer
+                hid = None
+            saved.append((m, hid, m.hide_viewport, m.hide_select, m.hide_render))
+            m.hide_viewport = m.hide_select = m.hide_render = False
+            if hid:
+                m.hide_set(False)
+        yield
+    finally:
+        for m, hid, hv, hs, hr in saved:
+            if hid:
+                m.hide_set(True)
+            m.hide_viewport, m.hide_select, m.hide_render = hv, hs, hr
+
+
 def _export(fmt, path, kw):
     if fmt == "fbx":
         return bpy.ops.export_scene.fbx(filepath=path, **kw)
@@ -165,22 +196,33 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
         jobs.append((out, obs, None))
     files = []
     for path, members, root in jobs:
-        bx.select_only(members, active=members[0])
         loc = None
-        if root is not None:
-            loc = root.location.copy()
-            root.location = Vector()
-        jkw = kw
-        if fmt == "fbx" and kw.get("bake_anim") and not any(_animated(m) for m in members):
-            jkw = dict(kw, bake_anim=False)  # static props: no baked transform "take" in the FBX
-        try:
-            res = _export(fmt, path, jkw)
-        finally:
-            if loc is not None:
-                root.location = loc
+        with _revealed(members):
+            vl = bpy.context.view_layer  # objects of other scenes / excluded collections are not in it
+            present = [m for m in members if vl.objects.get(m.name) == m]
+            bx.select_only(present)
+            exported = [m for m in present if m.select_get()]
+            if not exported:
+                raise ValueError(f"none of {[m.name for m in members]} can be selected for export "
+                                 "(excluded collection or not in the active scene?)")
+            vl.objects.active = exported[0]
+            lost = [m.name for m in members if m not in exported]
+            if lost:
+                warn.append(f"not exported (cannot be selected: excluded collection or other scene): {lost}")
+            if root is not None:
+                loc = root.location.copy()
+                root.location = Vector()
+            jkw = kw
+            if fmt == "fbx" and kw.get("bake_anim") and not any(_animated(m) for m in exported):
+                jkw = dict(kw, bake_anim=False)  # static props: no baked transform "take" in the FBX
+            try:
+                res = _export(fmt, path, jkw)
+            finally:
+                if loc is not None:
+                    root.location = loc
         rec = {"file": path, "ok": res == {"FINISHED"} and os.path.exists(path),
                "kb": round(os.path.getsize(path) / 1024, 1) if os.path.exists(path) else 0,
-               "objects": [m.name for m in members]}
+               "objects": [m.name for m in exported]}
         if path.endswith(".glb") and rec["ok"]:
             rec["summary"] = glb_summary(path)
         files.append(rec)

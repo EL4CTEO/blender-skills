@@ -91,3 +91,19 @@ def test_decal_conforms_without_zfighting():
     assert ob.parent == s and not ob.visible_shadow and abs(ob.dimensions.x - 0.6) < 0.02
     qa = skill_module("blender-asset-qa", "qa_check").run(objects=["Ball", r["decal"]], uv=False)
     assert not any("z-fighting" in e for e in qa["errors"]), qa["errors"]
+
+
+def test_smart_material_mix_node_drives_base_color():
+    ob, mat, bsdf = _stepped_block()
+    nt = mat.node_tree
+    mix = nt.nodes.new("ShaderNodeMix")  # three outputs are all named "Result": only the identifier is unique
+    mix.data_type = "RGBA"
+    out = next(s for s in mix.outputs if s.identifier == "Result_Color")
+    nt.links.new(out, bsdf.inputs["Base Color"])
+    sm = skill_module("blender-texturing", "smart_material")
+    assert sm.run(objects=["Block"], wear=0.5)["ok"]
+    gn = bsdf.inputs["Base Color"].links[0].from_node
+    assert gn.name.startswith("TX_") and gn.inputs["Base Color"].links[0].from_socket.identifier == "Result_Color"
+    assert sm.run(objects=["Block"], wear=0.7)["ok"]  # re-wire path
+    sm.run(objects=["Block"], remove=True)
+    assert bsdf.inputs["Base Color"].links[0].from_socket.identifier == "Result_Color"

@@ -1,7 +1,10 @@
 """Bake texture maps with Cycles: high->low (selected-to-active) or self-bake procedural materials.
 
-Maps: normal, ao, roughness, basecolor, metallic, opacity, emit, id, thickness, curvature
-(curvature is derived from the baked tangent normal map), combined.
+Maps: normal, ao, roughness, basecolor, metallic, opacity, emit, id, thickness, curvature, combined.
+Curvature: with --high it is baked from the high mesh's Pointiness (no false edges along UV seams);
+without --high it is derived from the baked tangent normal map (seams can show as thin lines).
+AO/thickness: objects outside the bake set (collision proxies, props, ground) are hidden from render
+for those bakes so they cannot occlude; the report lists them under "ao_ignored_objects".
 --pack-orm writes T_<name>_ORM (R=AO, G=Roughness, B=Metallic) from the baked maps.
 Usage:
   blender -b f.blend -P bake_maps.py -- --low SM_Crate --high Crate_high [Crate_bolts]
@@ -11,6 +14,7 @@ Usage:
   Self-bake (no --high): bakes the low object's own materials (procedurals -> textures).
   MCP: import bake_maps; print(bake_maps.run(low="SM_Crate", high=["Crate_high"], maps=["normal","ao"]))
 """
+import contextlib
 import hashlib
 import os
 import sys
@@ -24,6 +28,9 @@ import _bpyx as bx  # noqa: E402
 NATIVE = {"normal": "NORMAL", "ao": "AO", "roughness": "ROUGHNESS", "emit": "EMIT",
           "combined": "COMBINED", "position": "POSITION"}
 OVERRIDE = {"basecolor": "Base Color", "metallic": "Metallic", "opacity": "Alpha"}
+OCCLUSION = ("ao", "thickness")
+OCCLUDERS = {"MESH", "CURVE", "SURFACE", "FONT", "META", "CURVES", "POINTCLOUD", "VOLUME"}
+FLAT_CURVATURE_STD = 0.01  # Pointiness of a too-coarse high mesh bakes as uniform 0.5
 SUFFIX = {"normal": "N", "ao": "AO", "roughness": "R", "basecolor": "BC", "metallic": "M",
           "opacity": "A", "emit": "E", "id": "ID", "thickness": "TH", "curvature": "CURV",
           "combined": "C", "position": "POS"}
@@ -87,6 +94,53 @@ def _signal_override(mats, key):
     return undo
 
 
+def _pointiness_override(objs, gain=4.0):
+    """Give every slot of `objs` an emission of Geometry > Pointiness (0.5 flat, >0.5 convex, <0.5 concave),
+    centred and boosted by `gain`. Returns a function that puts the original materials back."""
+    mat = bpy.data.materials.new("__BAKE_CURV__")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    sub = nt.nodes.new("ShaderNodeMath")
+    sub.operation = "SUBTRACT"
+    sub.inputs[1].default_value = 0.5
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = gain
+    add = nt.nodes.new("ShaderNodeMath")
+    add.operation, add.use_clamp = "ADD", True
+    add.inputs[1].default_value = 0.5
+    em = nt.nodes.new("ShaderNodeEmission")
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    for a, b in ((geo.outputs["Pointiness"], sub.inputs[0]), (sub.outputs[0], mul.inputs[0]),
+                 (mul.outputs[0], add.inputs[0]), (add.outputs[0], em.inputs["Color"]),
+                 (em.outputs["Emission"], out.inputs["Surface"])):
+        nt.links.new(a, b)
+    saved = []
+    for ob in objs:
+        if ob.type != "MESH":
+            continue
+        if not ob.material_slots:
+            ob.data.materials.append(mat)
+            saved.append((ob, None))
+        else:
+            saved.append((ob, [s.material for s in ob.material_slots]))
+            for s in ob.material_slots:
+                s.material = mat
+
+    def restore():
+        for ob, mats in saved:
+            if mats is None:
+                ob.data.materials.clear()
+            else:
+                for s, m in zip(ob.material_slots, mats):
+                    s.material = m
+        bpy.data.materials.remove(mat)
+
+    return restore
+
+
 def _restore(undo):
     for nt, node, out, prev in reversed(undo):
         nt.nodes.remove(node)
@@ -111,6 +165,31 @@ def _target_node(low, img):
         nt.nodes.active = n
         nodes.append((nt, n))
     return nodes
+
+
+@contextlib.contextmanager
+def _isolated(keep, hide_from_rays=()):
+    """Only `keep` occludes: every other object is hidden from render (collision proxies, props, ground),
+    and `hide_from_rays` (the low mesh in high->low) stops casting shadow/AO rays onto the high mesh."""
+    keep = set(keep)
+    saved = [(o, o.hide_render) for o in bpy.context.scene.objects
+             if o not in keep and o.type in OCCLUDERS]  # lights, cameras, empties never occlude
+    rays = [(o, o.visible_shadow, o.visible_diffuse, o.visible_glossy, o.visible_transmission)
+            for o in hide_from_rays]
+    try:
+        for o, _ in saved:
+            o.hide_render = True
+        for o in hide_from_rays:
+            o.visible_shadow = o.visible_diffuse = o.visible_glossy = o.visible_transmission = False
+        yield [o.name for o, was_hidden in saved if not was_hidden]
+    finally:
+        for o, h in saved:
+            try:
+                o.hide_render = h
+            except ReferenceError:  # object deleted during the bake
+                pass
+        for o, *flags in rays:
+            o.visible_shadow, o.visible_diffuse, o.visible_glossy, o.visible_transmission = flags
 
 
 def _blur(x, r):
@@ -148,8 +227,10 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
     if not lo.data.uv_layers:
         raise ValueError(f"{low} has no UVs (see blender-retopology-uv)")
     maps = maps or (["normal", "ao"] if his else ["basecolor", "roughness", "metallic", "normal"])
-    if "curvature" in maps and "normal" not in maps:
-        maps = ["normal"] + maps
+    maps = list(maps)
+    warnings = []
+    if "curvature" in maps and "normal" not in maps and not his:
+        maps = ["normal"] + maps  # no high mesh: curvature is derived from the normal map
     name = name or low.removeprefix("SM_")
     out_dir = bpy.path.abspath(out)
     os.makedirs(out_dir, exist_ok=True)
@@ -181,9 +262,11 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
     src_mats = {s.material for o in src_objs for s in o.material_slots if s.material}
     bx.select_only(his + [lo], active=lo)
     results, images = {}, {}
+    isolated, fallback = set(), set()
     try:
         for key in maps:
-            if key == "curvature":
+            from_high = key == "curvature" and bool(his) and "curvature" not in fallback
+            if key == "curvature" and not from_high:
                 continue
             data = key not in ("basecolor", "emit", "combined", "id")
             img = bpy.data.images.new(f"T_{name}_{SUFFIX[key]}", res, res, alpha=False,
@@ -192,10 +275,13 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
             if key == "normal":
                 img.generated_color = (0.5, 0.5, 1, 1)
             targets = _target_node(lo, img)
-            undo = []
+            undo, give_back = [], None
             try:
                 if key in NATIVE:
                     btype, pf = NATIVE[key], set()
+                elif from_high:
+                    give_back = _pointiness_override(his)
+                    btype, pf = "EMIT", set()
                 else:
                     undo = _signal_override(src_mats, key)
                     btype = "EMIT"
@@ -203,19 +289,40 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
                 kw = {"type": btype}
                 if pf:
                     kw["pass_filter"] = pf
-                r = bpy.ops.object.bake(**kw)
+                if key in OCCLUSION:  # AO/thickness measure occlusion: nothing outside the bake set may occlude
+                    with _isolated(his + [lo], [lo] if his else ()) as hidden:
+                        isolated.update(hidden)
+                        r = bpy.ops.object.bake(**kw)
+                else:
+                    r = bpy.ops.object.bake(**kw)
                 if r != {"FINISHED"}:
                     raise RuntimeError(f"bake {key} failed")
             finally:
                 _restore(undo)
+                if give_back:
+                    give_back()
                 for nt, n in targets:
                     nt.nodes.remove(n)
+            if from_high:
+                px = np.empty(res * res * 4, dtype=np.float32)
+                img.pixels.foreach_get(px)
+                covered = px.reshape(-1, 4)[:, 0]
+                covered = covered[covered > 0.001]
+                if covered.size == 0 or float(covered.std()) < FLAT_CURVATURE_STD:
+                    # too-coarse high mesh: Pointiness is flat. Fall back to the normal-derived map.
+                    bpy.data.images.remove(img)
+                    fallback.add("curvature")
+                    if "normal" not in maps:
+                        maps.append("normal")
+                    warnings.append("curvature: the high mesh is too coarse for Pointiness (flat map); used the "
+                                    "normal-derived curvature instead. Subdivide the high mesh for cleaner edges.")
+                    continue
             path = os.path.join(out_dir, f"{img.name}.png")
             img.filepath_raw, img.file_format = path, "PNG"
             img.save()
             images[key] = img
             results[key] = path
-        if "curvature" in maps:
+        if "curvature" in maps and (not his or "curvature" in fallback):
             img = bpy.data.images.new(f"T_{name}_CURV", res, res, alpha=False, is_data=True)
             img.colorspace_settings.name = "Non-Color"
             img.pixels.foreach_set(_curvature_from_normal(images["normal"], res))
@@ -242,8 +349,13 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
             results["orm"] = path
     finally:
         sc.render.engine = prev_engine
-    return {"ok": True, "device": backend, "extrusion": round(ext, 5), "res": res,
-            "maps": {k: bpy.path.relpath(v) if bpy.data.filepath else v for k, v in results.items()}}
+    rep = {"ok": True, "device": backend, "extrusion": round(ext, 5), "res": res,
+           "maps": {k: bpy.path.relpath(v) if bpy.data.filepath else v for k, v in results.items()}}
+    if isolated:
+        rep["ao_ignored_objects"] = sorted(isolated)  # hidden from AO/thickness rays so they cannot occlude
+    if warnings:
+        rep["warnings"] = warnings
+    return rep
 
 
 if __name__ == "__main__":

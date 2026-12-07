@@ -1,6 +1,6 @@
 {
   "name": "blender-agent-skills",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Model, rig, animate, render, and validate assets in Blender.",
   "author": {
     "name": "EL4CTEO"

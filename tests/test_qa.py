@@ -3,6 +3,7 @@ import os
 import bmesh
 import bpy
 import fixtures as fx
+import numpy as np
 from run_all import TMP, requires_gpu, skill_module
 
 
@@ -178,3 +179,23 @@ def test_mirrored_object_is_not_inside_out_and_empty_mesh_is_flagged():
     fx.mesh_object("Hollow", lambda bm: None)
     r = _qa().run(objects=["Hollow"], uv=False)
     assert r["errors"] == ["Hollow: mesh has no faces"], r
+
+
+def test_review_shots_material_mode_shows_image_textures():
+    requires_gpu()
+    ob = fx.unwrap(fx.cube("SM_Box", location=(0, 0, 0)))
+    img = bpy.data.images.new("Green", 8, 8)
+    img.generated_color = (0, 1, 0, 1)
+    mat = bpy.data.materials.new("M_Tex")  # viewport color stays default grey: only the texture is green
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    ob.data.materials.append(mat)
+    r = skill_module("blender-asset-qa", "review_shots").run(out=str(TMP / "qa_tex.png"), res=64, mode="material",
+                                                             views=["three_quarter"])
+    im = bpy.data.images.load(r["sheet"])
+    px = np.array(im.pixels[:]).reshape(-1, 4)
+    bpy.data.images.remove(im)
+    green = int(((px[:, 1] > px[:, 0] + 0.2) & (px[:, 1] > px[:, 2] + 0.2)).sum())
+    assert green > 300, f"texture colour not shown ({green} green pixels)"

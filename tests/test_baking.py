@@ -29,6 +29,8 @@ def test_high_to_low_bake_normal_ao_curv_orm_basecolor():
                  res=128, samples=4, device="CPU", out=str(TMP / "bake"), pack_orm=True)
     for k in ("normal", "ao", "basecolor", "curvature", "orm"):
         assert os.path.getsize(r["maps"][k]) > 0, k
+    assert "warnings" not in r, r["warnings"]  # detailed high mesh: Pointiness curvature is used as is
+    assert _pixels(r["maps"]["curvature"])[:, 0].std() > 0.01
     n = _pixels(r["maps"]["normal"])
     assert n[:, 2].mean() > 0.6 and n[:, 0].std() > 0.01      # tangent normal, with detail
     bc = _pixels(r["maps"]["basecolor"])
@@ -48,3 +50,27 @@ def test_self_bake_procedural_roughness():
         low="SM_Box", maps=["roughness", "metallic"], res=64, samples=1, device="CPU", out=str(TMP / "bake2"))
     px = _pixels(r["maps"]["roughness"])
     assert abs(np.median(px[:, 0]) - 0.25) < 0.02
+
+
+def test_ao_ignores_objects_outside_the_bake_set_and_curvature_from_high_has_no_seam_lines():
+    bake = skill_module("blender-texture-baking", "bake_maps")
+    fx.cube("SM_Prop", size=1)
+    fx.cube("SM_Prop_COL", size=3)  # collision proxy surrounding the asset: must not occlude
+    lo = bpy.data.objects["SM_Prop"]
+    fx.unwrap(lo)
+    r = bake.run(low="SM_Prop", maps=["ao"], res=64, samples=8, device="CPU", out=str(TMP / "bake_ao"))
+    assert _pixels(r["maps"]["ao"])[:, 0].mean() > 0.3 and r["ao_ignored_objects"] == ["SM_Prop_COL"], r
+    assert not bpy.data.objects["SM_Prop_COL"].hide_render  # restored
+
+    hi = fx.uv_sphere("Ball_high", radius=1, segs=64, rings=32)
+    lo2 = fx.uv_sphere("SM_Ball", radius=1, segs=16, rings=8)
+    fx.unwrap(lo2)
+    r = bake.run(low="SM_Ball", high=["Ball_high"], maps=["curvature"], res=64, samples=4, device="CPU",
+                 out=str(TMP / "bake_curv"))
+    c = _pixels(r["maps"]["curvature"])[:, 0]
+    covered = c[c > 0]
+    assert abs(float(np.median(covered)) - 0.5) < 0.1, np.median(covered)  # smooth sphere: flat, no seam edges
+    assert not hi.data.materials, "temporary curvature material left behind"
+    # a smooth, coarse high mesh has no Pointiness signal: fall back to the normal-derived map and say so
+    assert any("too coarse" in w for w in r["warnings"]) and os.path.exists(r["maps"]["curvature"]), r
+    assert os.path.exists(r["maps"]["curvature"]) and "normal" in r["maps"]

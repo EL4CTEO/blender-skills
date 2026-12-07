@@ -17,7 +17,7 @@ jobs:
       - run: python tools/validate_skills.py
       - run: python -m unittest tests.unit.test_run_in_blender
       - run: python tools/trigger_check.py
-      - run: node --test bin/blender-skills.test.js
+      - run: node --test cli/blender-skills.test.js
       - name: Bash installer smoke test
         run: |
           project="$RUNNER_TEMP/blender skills"
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test bin/blender-skills.test.js
+      - run: node --test cli/blender-skills.test.js
       - name: PowerShell installer smoke test
         shell: powershell
         run: |
