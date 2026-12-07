@@ -59,6 +59,7 @@ For multi-stage work, [workflow recipes](references/workflows.md) cover handoffs
 | Operators and panels | `blender-addon-development` | `check_addon`, extension template |
 | Folders and conversion | `blender-pipeline-automation` | `batch_process` |
 | Mesh checks and images | `blender-asset-qa` | `qa_check`, `review_shots` |
+| Generate a mesh from text or images | `blender-ai-generation` | Meshy generation and import |
 
 ## Run and check each handoff
 
