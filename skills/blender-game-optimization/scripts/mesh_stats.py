@@ -2,9 +2,11 @@
 
 Usage:
   blender -b f.blend -P mesh_stats.py -- [--objects A B] [--budget mobile|roblox|console|pc|vr|web]
+      [--include-extras]   (default: LOD1+ and collision proxies are listed but not counted)
   MCP: import mesh_stats; print(mesh_stats.run(budget="mobile"))
 """
 import os
+import re
 import sys
 
 import bpy
@@ -23,24 +25,50 @@ BUDGETS = {
 }
 
 
+LOD_RE = re.compile(r"_LOD([1-9]\d*)(?:\.\d+)?$", re.I)
+COLLISION_RE = re.compile(r"^(UCX|UBX|UCP|USP)_|[-_](colonly|convcolonly|collision|collider)(?:\.\d+)?$", re.I)
+
+
+def role(ob):
+    """'lod' for LOD1+ copies, 'collision' for physics proxies (UE UCX_*, Godot -colonly, *_Collision/*_Collider), else 'render'."""
+    if LOD_RE.search(ob.name):
+        return "lod"
+    if COLLISION_RE.search(ob.name):
+        return "collision"
+    return "render"
+
+
 def _vram(img):
     w, h = img.size
     bpp = 16 if img.is_float else 4
     return w * h * bpp * 4 / 3  # + mip chain, uncompressed upper bound
 
 
-def run(objects=None, budget=None, **_):
+def run(objects=None, budget=None, include_extras=False, **_):
+    """LOD1+ and collision proxies are listed (role=lod/collision) but not counted in totals, draw calls
+    or materials unless include_extras=True: only LOD0 is drawn at a time and collision is never rendered."""
     bx.object_mode()
     obs = bx.objects(objects, types=("MESH",))
+    notes = []
+    if obs and not any(role(o) == "render" for o in obs):
+        include_extras = True  # only LODs/proxies were asked for: measure them rather than report 0
+        notes.append("every object is a LOD or collision mesh by name; counted them all")
     per, mats, imgs = {}, set(), set()
     total_tris = total_verts = 0
     is_char = False
+    extra_tris = 0
     for ob in obs:
         eo = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
         me = eo.to_mesh()
         me.calc_loop_triangles()
         t, v = len(me.loop_triangles), len(me.vertices)
         eo.to_mesh_clear()
+        r = role(ob)
+        counted = include_extras or r == "render"
+        if not counted:
+            per[ob.name] = {"role": r, "tris": t, "verts": v, "counted": False}
+            extra_tris += t
+            continue
         used = {s.material for s in ob.material_slots if s.material}
         mats |= used
         for m in used:
@@ -49,20 +77,26 @@ def run(objects=None, budget=None, **_):
                     imgs.add(n.image)
         arm = next((m.object for m in ob.modifiers if m.type == "ARMATURE" and m.object), None)
         is_char |= arm is not None
-        per[ob.name] = {"tris": t, "verts": v, "materials": len(used),
+        per[ob.name] = {"role": r, "tris": t, "verts": v, "materials": len(used),
                         "modifiers": [m.type for m in ob.modifiers],
                         "uv_maps": len(ob.data.uv_layers), "shape_keys":
                         len(ob.data.shape_keys.key_blocks) if ob.data.shape_keys else 0}
         total_tris += t
         total_verts += v
-    bones = max((len(m.object.data.bones) for ob in obs for m in ob.modifiers
-                 if m.type == "ARMATURE" and m.object), default=0)
+    bones = max((len(m.object.data.bones) for ob in obs if "counted" not in per[ob.name]
+                 for m in ob.modifiers if m.type == "ARMATURE" and m.object), default=0)
     tex = [{"name": i.name, "size": list(i.size), "mb": round(_vram(i) / 2**20, 1)} for i in imgs]
     rep = {"ok": True, "objects": per, "total_tris": total_tris, "total_verts": total_verts,
-           "draw_calls_est": sum(p["materials"] or 1 for p in per.values()),
+           "draw_calls_est": sum(p["materials"] or 1 for p in per.values() if p.get("counted", True)),
+           "excluded_tris": extra_tris,
            "unique_materials": len(mats), "textures": tex,
            "texture_vram_mb_uncompressed": round(sum(_vram(i) for i in imgs) / 2**20, 1),
            "bones": bones, "kind": "character" if is_char else "prop"}
+    skipped = sorted(n for n, p in per.items() if p.get("counted") is False)
+    if skipped:
+        notes.append(f"not counted (LOD1+/collision by name; --include-extras counts them): {skipped}")
+    if notes:
+        rep["notes"] = notes
     if budget:
         b = BUDGETS[budget]
         lim = b["char_tris"] if is_char else b["prop_tris"]
@@ -83,4 +117,6 @@ def run(objects=None, budget=None, **_):
 if __name__ == "__main__":
     p = bx.add_common(bx.parser(__doc__), save=False)
     p.add_argument("--budget", choices=list(BUDGETS), default=None)
+    p.add_argument("--include-extras", dest="include_extras", action="store_true",
+                   help="also count LOD1+ and collision meshes in the totals")
     bx.cli(run, p)

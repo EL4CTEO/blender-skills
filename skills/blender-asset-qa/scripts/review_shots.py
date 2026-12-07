@@ -1,7 +1,8 @@
 """Render a multi-angle review contact sheet (headless-safe Workbench) for visual QA.
 
 Modes: solid (studio light + cavity), random (color per object/part -> spot detached
-parts), wire (black wireframe over solid -> topology), material (texture/material colors).
+parts), wire (black wireframe over solid -> topology), material (image textures when any material has one,
+else viewport material colors; with a mix, untextured parts show their viewport color, so check slots too).
 Usage:
   blender -b f.blend -P review_shots.py -- [--objects A B] [--out //review.png]
       [--views front right back left top three_quarter] [--mode solid|random|wire|material] [--res 512]
@@ -30,6 +31,13 @@ def _bounds(obs):
     lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
     hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
     return (lo + hi) / 2, max((hi - lo).length / 2, 1e-3)
+
+
+def _has_image_textures(obs):
+    """True if any material on `obs` has an Image Texture node with an image (viewport colors would lie)."""
+    return any(n.type == "TEX_IMAGE" and n.image
+               for o in obs for sl in o.material_slots if sl.material and sl.material.node_tree
+               for n in sl.material.node_tree.nodes)
 
 
 def run(objects=None, out="", views=None, mode="solid", res=512, **_):
@@ -64,6 +72,8 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
         sh.show_cavity = mode in ("solid", "wire")
         sh.show_object_outline = True
         sh.color_type = {"random": "RANDOM", "material": "MATERIAL", "wire": "OBJECT"}.get(mode, "SINGLE")
+        if mode == "material" and _has_image_textures(obs):
+            sh.color_type, sh.light = "TEXTURE", "FLAT"  # real texture colors, no studio lighting tint
         if mode == "wire":
             wire_t = _bounds(obs)[1] * 0.006
             for o in obs:

@@ -199,6 +199,11 @@ def curvature_attribute(ob, width=0.02, gain=1.0):
     return c, edge
 
 
+def _out(node, ident):
+    """Output socket by identifier. Names are not unique (Mix has Result x3 for Float/Vector/Color)."""
+    return next((s for s in node.outputs if s.identifier == ident), None) or node.outputs[ident]
+
+
 def _src(sock):
     if sock.is_linked:
         lk = sock.links[0]
@@ -233,7 +238,7 @@ def _apply_mat(mat, ng, vals, curv_map, ao_map, uv):
         # (re)wire on every run: re-running rebuilds the group, which recreates its sockets and drops links
         for k, src in record[bsdf.name].items():
             if "node" in src and src["node"] in nt.nodes:
-                nt.links.new(nt.nodes[src["node"]].outputs[src["out"]], gn.inputs[k])
+                nt.links.new(_out(nt.nodes[src["node"]], src["out"]), gn.inputs[k])
             else:
                 gn.inputs[k].default_value = src["value"]
             nt.links.new(gn.outputs[k], bsdf.inputs[k])
@@ -263,7 +268,7 @@ def _remove_mat(mat):
             for lk in list(s.links):
                 nt.links.remove(lk)
             if "node" in src and src["node"] in nt.nodes:
-                nt.links.new(nt.nodes[src["node"]].outputs[src["out"]], s)
+                nt.links.new(_out(nt.nodes[src["node"]], src["out"]), s)
             elif "value" in src:
                 s.default_value = src["value"]
     for nd in [nd for nd in nt.nodes if nd.name.startswith(TAG)]:

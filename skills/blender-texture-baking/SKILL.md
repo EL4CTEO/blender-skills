@@ -37,7 +37,7 @@ The script picks the GPU (OptiX/CUDA/HIP/Metal/oneAPI) and falls back to CPU, cr
 |---|---|---|
 | normal | Non-Color, tangent, OpenGL (`--directx` for Unreal) | 16-sample AA is plenty; 8-bit PNG is fine for games |
 | ao | Non-Color | 64–256 samples; bake with the high only (no ground) unless contact AO is wanted |
-| curvature | Non-Color, 0.5 = flat | derived from the baked normal (convex white / concave dark); drives edge wear |
+| curvature | Non-Color, 0.5 = flat | with `--high`: baked from the high mesh's Pointiness (needs a dense high mesh); without: derived from the baked normal, where UV seams can leave thin false edges. Convex white / concave dark; drives edge wear |
 | id | sRGB | one flat color per high-poly **material**; use materials as masks |
 | thickness | Non-Color | AO with inside rays; dark = thin; for SSS/translucency masks |
 | basecolor/metallic/opacity | via emission override | reads the Principled inputs of the source materials (also procedural chains) |
