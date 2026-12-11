@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Simulation"
+  short_description: "Set up collisions, cloth, rigid bodies and caches"
+  default_prompt: "Use $blender-simulation to diagnose this simulation and check collisions, scale and cache validity on representative frames."

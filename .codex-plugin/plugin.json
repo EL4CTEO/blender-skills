@@ -1,7 +1,7 @@
 {
   "name": "blender-agent-skills",
-  "version": "1.4.3",
-  "description": "Model, rig, animate, render, and validate assets in Blender.",
+  "version": "2.0.0",
+  "description": "32 Blender skills for modeling, materials, rigging, animation, shots and export verification in live or headless workflows.",
   "author": {
     "name": "EL4CTEO"
   },
@@ -11,7 +11,7 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Blender Agent Skills",
-    "shortDescription": "Model, rig, animate, render, and validate assets in Blender.",
+    "shortDescription": "Create, animate, render and verify assets in Blender.",
     "category": "Coding"
   }
 }

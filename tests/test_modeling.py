@@ -23,6 +23,18 @@ def test_subd_preset_adds_smooth_by_angle():
     assert "HS_SmoothByAngle" in r["objects"]["Box"]["stack"]
 
 
+def test_stack_preserves_unrelated_modifiers_and_shared_shading():
+    mod = skill_module("blender-hardsurface-modeling", "apply_stack")
+    a = fx.cube("Case")
+    twin = bpy.data.objects.new("Other", a.data)
+    bpy.context.scene.collection.objects.link(twin)
+    a.modifiers.new("HS_Bevel", "WELD")
+    for _ in range(2):
+        mod.run(objects=["Case"])
+        assert [m.type for m in a.modifiers] == ["WELD", "BEVEL", "WEIGHTED_NORMAL"]
+    assert twin.data != a.data and not twin.modifiers
+
+
 def test_hardsurface_snippet_attributes():
     ob = fx.cube("Attr")
     me = ob.data

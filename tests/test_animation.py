@@ -80,7 +80,7 @@ MIXAMO = {"hips": "Hips", "spine": "Spine", "chest": "Spine1", "neck": "Neck", "
 
 
 def _rig(name, names, obj_matrix, legs=1.0, roll=0.0):
-    from mathutils import Matrix, Vector
+    from mathutils import Vector
     arm = bpy.data.objects.new(name, bpy.data.armatures.new(name))
     bpy.context.scene.collection.objects.link(arm)
     arm.matrix_world = obj_matrix
@@ -186,6 +186,7 @@ def test_loop_check_hitches_kink_dip_and_smooth_reversal():
                     k.interpolation = interp
         return [h for h in lc.run(object="CharRig", frames=[1, 25])["hitches"] if h["bone"] == "chest"]
 
+
     # smooth cycle whose extreme sits right at the seam: a reversal, not a hitch
     smooth = keys([(f, 0.6 * math.cos(2 * math.pi * (f - 1) / 24 + 0.3)) for f in range(1, 26)])
     assert not smooth, smooth
@@ -195,3 +196,28 @@ def test_loop_check_hitches_kink_dip_and_smooth_reversal():
     # continuous spin that eases out and back in at the seam
     dip = keys([(1, 0.0), (25, 2 * math.pi)], axis=2)
     assert dip and dip[0]["kind"] == "dip", dip
+
+
+def test_clip_scope_and_loop_check_restores_original_slot():
+    body, arm = fx.simple_character()
+    walk = _walk(arm, "Walk", 1.0)
+    active = _walk(arm, "Run", 2.0)
+    body.keyframe_insert("location", frame=1)
+    body.animation_data.action.use_fake_user = True
+    target = bpy.data.objects.new("Game", arm.data.copy())
+    bpy.context.scene.collection.objects.link(target)
+    bpy.context.view_layer.update()
+    for b in target.pose.bones:
+        con = b.constraints.new("COPY_TRANSFORMS")
+        con.target, con.subtarget = arm, b.name
+    sc = bpy.context.scene
+    sc.frame_set(9, subframe=0.25)
+    slot = arm.animation_data.action_slot
+    loop = skill_module("blender-animation", "loop_check")
+    assert not loop.run(object=arm.name, action=walk.name)["pass"]
+    assert arm.animation_data.action == active and arm.animation_data.action_slot == slot
+    assert (sc.frame_current, sc.frame_subframe) == (9, 0.25)
+    bake = skill_module("blender-animation", "bake_action")
+    result = bake.run(source=arm.name, target=target.name, step=4, clean=False)
+    assert {rec["clip"] for rec in result["baked"]} == {"Walk", "Run"}, result
+    assert tuple(bpy.data.actions["Game|Run"].frame_range) == (1, 24)

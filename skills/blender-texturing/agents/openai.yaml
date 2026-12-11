@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Texturing"
+  short_description: "Apply material wear, masks and surface decals"
+  default_prompt: "Use $blender-texturing to add subtle edge wear to a copy of this prop and check the result in a close render."

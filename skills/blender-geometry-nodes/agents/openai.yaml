@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Geometry Nodes"
+  short_description: "Build procedural modifiers and inspect sockets"
+  default_prompt: "Use $blender-geometry-nodes to diagnose this node graph and verify the evaluated geometry against the intended result."

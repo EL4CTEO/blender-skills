@@ -1,58 +1,42 @@
 ---
 name: blender-hair-grooming
-description: Hair and fur in Blender 5.3 - hair curves on a surface, guides + interpolated children with the bundled hair node assets (clump, curl, noise, droop), density masks, Principled Hair BSDF (melanin), Curves Sculpt combing, 5.2 node Hair Dynamics, game hair cards with a rendered strand atlas, Alembic/USD groom export. Use for hair, fur, beards, eyebrows, grass tufts.
+description: Groom hair, fur or a beard on a Blender surface. Use for scalp masks, guide curves, interpolated children, curl, clumping, strand materials or game hair cards and their texture atlas.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Hair grooming
+# Hair, fur and cards
 
-The execution model is in `blender-core`. Hair physics details are in `blender-simulation`, and look-dev in `blender-lighting-lookdev`.
+Choose a deliverable before setting density. Native curves keep editable guides and children. Cards trade strand detail for a texture atlas and explicit overdraw cost. Decide how close the nearest camera gets and whether the hair must follow deformation, simulate, or remain static.
 
-## One call each
+## Start with the scalp
+
+The emitter needs usable UVs and a density mask. Paint a scalp or beard vertex group with soft boundaries. Check non-overlap, head scale and normals. Inspect the topology before attaching guides. Changing the emitter after grooming can detach roots.
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend head.blend --tool groom -- --surface Head --mask Scalp --name Hair --length 0.15 --density 2000 --children 150000 --viewport 0.15 --clump 0.5 --seed 7 --save groom.blend
 ```
-scripts/groom.py -- --surface Head --mask Scalp --length 0.15 --children 150000 --clump 0.5
-scripts/groom.py -- --surface Head --mask Beard --length 0.02 --droop 0.2 --curl 0.004 --melanin 0.9 --name Beard
-scripts/groom.py -- --surface Body --length 0.025 --droop 0.3 --clump 0.3 --name Fur
-scripts/groom.py -- --cards Hair --card-count 150 --atlas-res 2048 --out //textures      # game hair cards
+
+Read `hair`, `surface_modifiers`, `modifiers`, `curves`, `length_mean_m` and `root_gap_max_m`. Use the returned hair name. The counts reflect the evaluated viewport amount. Inspect a final-density patch before estimating render memory. A zero count suggests an empty mask, wrong surface, attachment UVs or too few guides for the area.
+
+## Direct the shape
+
+1. Set the silhouette with a few broad guide masses. `--density` and `--children` are densities per area. Check real head size before scaling either. Vary density by growth region. Keep strands off eyelids and ears.
+2. Style guides with Curves Sculpt using Comb, Puff, Slide, Grow/Shrink and Smooth in a live 3D View. Groom roots along the growth direction. A uniform procedural droop cannot describe a part, a curl break or a swept fringe by itself.
+3. Inspect the editable Generate, Interpolate, Clump, Curl, Displace, Shrinkwrap, Noise and Profile stages. Toggle one at a time to locate a kink. The helper uses a guide distance near 10% of hair length with a 0.004 minimum. A clump radius too large for the emitter collapses the hair into sparse bundles.
+4. Tune the strand radius against actual pixel coverage. At scale 1, `--radius 0.00005` gives a fine strand. Balance fewer children with thickness and check the silhouette against both light and dark backgrounds. For short fur start with `--length 0.025 --droop 0.3 --clump 0.3`.
+5. The generated Principled Hair material uses Chiang and melanin. Increase melanin for darker hair and vary roughness to widen highlights. Judge under a rim light and the actual key, then scrub a turn or head movement to catch floating roots.
+
+## Convert to game hair
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend groom.blend --tool groom -- --cards Hair --card-count 150 --card-width 0.012 --atlas-columns 8 --atlas-res 2048 --out //textures --save cards.blend
 ```
 
-## How pros groom
-1. **Surface first**: the scalp is a mesh (or the head itself) with **UVs** (hair attaches by UV) and a **vertex group** painted where hair grows. That group becomes the density mask, so soft edges give a natural hairline.
-2. **Guides → children**: a few hundred to a few thousand guides carry the shape, and thousands of interpolated children give the volume. Style the guides, never the children.
-3. **Shape in layers**: length, then clump (strands gather into locks), then curl/wave, then frizz/noise, then profile (thin tips). Keep each a separate modifier you can toggle.
-4. **Comb by hand** for anything hero: Curves Sculpt mode brushes (`Comb`, `Add`, `Puff`, `Pinch`, `Grow/Shrink`, `Smooth`, `Slide`, `Density`, `Delete`, `Pull Tips`). Procedural droop gives a believable base, not a hairstyle.
-5. Look-dev under the final lights. Hair reads mostly from **specular** and depth (clumps catch highlights), not albedo.
+The tool samples spatially separated evaluated strands and builds tapered ribbons. V runs from root 0 to tip 1. The atlas uses generated strand clumps, with color and alpha in `BC` plus linear `RootTip` and `ID` data. Inspect the actual atlas before matching color to the groom. Use `card_count`, `tris` and the written paths to verify the result.
 
-## groom.py
-- Runs 5.2's Add Empty Hair (`object.curves_empty_hair_add`). It parents to the surface, sets `surface`/`surface_uv_map`, adds **Capture Rest Geometry** to the surface, and adds the node **Hair Dynamics** modifier (pinned last, experimental). Then it stacks the bundled assets: Generate (`--density` guides/m²) → Interpolate (`--children`/m², `--viewport` fraction in the viewport) → Clump → Curl → Displace + Shrinkwrap (`--droop` × length down, kept 2 mm above the surface) → Noise → Set Hair Curve Profile (`--radius`, tip taper).
-- **Clump/curl guide distance = 10% of `--length`.** The asset's default 0.1 m collapses a whole head into a few tufts.
-- Each asset stays a modifier with live inputs, so tweak there. Inputs by name: `getattr(md.properties.inputs, identifier).value`; vertex-group masks use `.type = "ATTRIBUTE"`, `.attribute_name`.
-- It reports curves, mean length, the max root gap to the surface (must be ~0) and the modifier stacks. Evaluated counts in background mode use the viewport amount.
+Build coverage first with broad underlayers, then break the outline with finer locks. Inspect lateral views for edge-on gaps, flips, alpha fringes and excessive overlap. Validate the target's alpha test, two-sided shading and texture mips. Parenting cards alone will not reproduce every scalp deformation. Transfer appropriate weights and check them in motion.
 
-## Numbers
-| | Value |
-|---|---|
-| Human scalp | ~100–150k hairs, ~200/cm². CG: 30k–150k rendered strands, 300–3000 guides |
-| Strand radius | real 0.03–0.05 mm. Use 0.05 mm (`--radius 0.00005`), thicker with fewer strands |
-| Melanin (Principled Hair, Chiang) | black 1.0 · dark brown 0.8 · brown 0.65 · light brown 0.45 · blond 0.25 · platinum 0.1. Red: 0.5 + redness 0.9. Grey: 0 + tint |
-| Roughness | 0.25–0.35 (glossy) … 0.5 (dry). Radial roughness 0.3 |
-| Fur | length 1–5 cm, density 200k–2M/m², little clump |
-`HUANG` (4.0+) models elliptical cross-sections and is better for close-ups. `CHIANG` is the reference default.
-
-## Game hair cards (`--cards HAIR`)
-- Picks `--card-count` well-spread strands (farthest-point sampling) of the evaluated groom and builds a ribbon along each: `--card-width` m, tapering to 30% at the tip, lying flat on the surface (side = tangent × surface normal). UV v runs root 0 → tip 1, one atlas column per card (`--atlas-columns`).
-- Renders the atlas with Cycles from flat strand clumps: `T_<name>_BC` (darker roots, coverage in alpha, Standard view), plus `T_<name>_RootTip` and `T_<name>_ID` (Raw, linear data). The card material uses Dithered alpha with no backface culling.
-- Pros layer cards from the scalp outward: dense, wide, opaque cards on the scalp to hide skin; mid layers; then thin flyaway cards on top. Budgets: hero 20k–60k tris, NPC 5k–15k. Bend cards in S/C shapes, never flat planes, and check from every angle. Engines use alpha test/dither + depth prepass, root-tip for darkening/AO and ID for per-strand variation. Add a tangent (flow) map along V for anisotropic specular.
-
-## Export grooms
-Strand hair for UE Groom/Houdini: Alembic (`wm.alembic_export`) or USD (`wm.usd_export(export_curves=True)`). Both write the evaluated curves (measured: 246/246 curves round-trip). Bake the modifier stack first if the target needs guides only.
-
-## Gotchas
-- No UVs on the surface means `Generate` has nothing to attach to. Add UVs before grooming.
-- Changing the surface topology after grooming breaks attachment. Groom last, or re-run.
-- Scale: apply the head's scale. Lengths and densities are world meters.
-- Viewport: keep `--viewport` ≤ 0.2 on full heads. Final strand counts only appear in renders.
-- Hair Dynamics simulates on playback. For stills on frame 1 it's a pass-through. Bake it (`blender-simulation`) before animated renders.
+For strand delivery verify the target's Alembic or USD curve representation, expected attributes and guide requirements by re-importing. For dynamics, bake and reopen the simulation cache before reviewing the animation with `blender-simulation`.

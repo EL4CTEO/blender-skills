@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.0.0] - 2026-12-12
+
+### Agent workflows
+
+- Reworked all 32 skill guides with task-specific examples, checks and recovery steps. Added Codex interface metadata and starter prompts for each skill.
+- Added four specialists for camera framing, compositor effects, Gaussian splats and interchange QA. Added a packaged extension checker with an optional registration test.
+- The runner discovers 45 installed background tools by name. Use `--list` for the catalog, `--tool NAME -- --help` for a JSON schema, and `--empty` to start without the factory objects.
+- Re-import checks compare geometry and animation in a fresh process. For stable topology, `--frames` with `--track-vertices` measures deformation across a clip while allowing splits at UV seams.
+
+### Upgrading from 1.x
+
+- Update installed specialists and the core together. Existing positional script paths remain valid. An explicitly empty `--objects` list is rejected and `--save` requires a `.blend` path.
+- Scripts that fail, return `ok=false` or produce no marked result now cause a nonzero runner exit. Add `--require-pass` to enforce acceptance checks. Exit 3 means the final result lacked `pass=true`. Batch tools stream per-file JSON followed by a summary.
+- Run `batch_process` and `check_export` in background processes. Both replace the open file. Batch output collisions and input overwrites are rejected.
+- Several generators now recognize their own output by recorded ownership. If an older object occupies the requested name, inspect it and choose a fresh name. Remove stacked material effects in reverse order. Mesh and material edits may make local copies to protect other users.
+
+### Blender compatibility
+
+- Verified locally on Blender 5.2.5 LTS, 5.3.0 and 5.3.1. Native Gaussian splat import requires 5.3. The scanner can inspect file headers on 5.2.
+- Added a regression test for Geometry Nodes Image Texture color sampling. Recheck sRGB graphs created on 5.3.0 after upgrading to 5.3.1. See [the measured values](skills/blender-core/references/api-changes-5x.md#blender-531).
+- Improved render output checks, texture baking, animation handoffs, asset budgets, unit conversions, shared-data protection and repeatable edits. CI now covers four Blender builds and a temporary project installed from the npm archive.
+
 ## [1.4.3] - 2026-12-07
 - Marketplace: claude.ai no longer rejects the plugin with "1 plugin failed validation". It refuses a plugin that has a `bin/` folder, so the npm CLI moved to `cli/` (the `blender-skills` command is unchanged) (#26).
 - `export_asset`: hidden, viewport-disabled, render-disabled or unselectable objects you list (for example the LODs `make_lods` hides) are revealed for the export and restored after, instead of silently dropping out of the file. `objects` in the report now lists what was really written, and objects outside the active view layer are reported in `warnings` (#27, thanks @jaredt1564).

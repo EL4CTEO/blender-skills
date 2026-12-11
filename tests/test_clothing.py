@@ -40,3 +40,29 @@ def test_garment_morphs_and_drape():
     sh.data.shape_keys.key_blocks["Fat"].value = 1.0
     bpy.context.view_layer.update()
     assert gm.run(body="Char", check="Shirt")["poke_verts"] == 0  # matching garment key fixes it
+
+
+def test_garment_checks_multiple_poses_and_restores_frame():
+    body, arm = fx.simple_character()
+    mask = body.vertex_groups.new(name="Torso")
+    mask.add([v.index for v in body.data.vertices if 0.7 <= v.co.z <= 1.6], 1, "REPLACE")
+    tool = skill_module("blender-clothing", "garment")
+    tool.run(body=body.name, name="Shirt", group="Torso")
+    shirt = bpy.data.objects["Shirt"]
+    assert "Torso" not in shirt.vertex_groups and "Torso" in body.vertex_groups
+    shirt.modifiers.remove(shirt.modifiers["Armature"])
+    chest = arm.pose.bones["chest"]
+    chest.rotation_mode = "XYZ"
+    chest.keyframe_insert("rotation_euler", frame=1)
+    chest.rotation_euler.x = 0.5
+    chest.keyframe_insert("rotation_euler", frame=10)
+    sc = bpy.context.scene
+    sc.frame_set(2, subframe=0.25)
+    result = tool.run(body="Char", check="Shirt", frames="1,10")
+    assert not result["pass"] and result["worst"]["frame"] == 10 and result["samples"] == 2, result
+    assert sc.frame_current == 2 and sc.frame_subframe == 0.25
+    try:
+        tool.run(body=body.name, name=body.name, group="Torso")
+    except ValueError:
+        return
+    raise AssertionError("an existing mesh must not be overwritten")

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Time of Day"
+  short_description: "Balance sky, sunlight, practical lights and fog"
+  default_prompt: "Use $blender-time-of-day to create a golden-hour variation and compare shadow direction and exposure with the original."

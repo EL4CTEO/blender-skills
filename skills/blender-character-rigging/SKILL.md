@@ -1,55 +1,59 @@
 ---
 name: blender-character-rigging
-description: Character rigging in Blender 5.3 - Rigify metarig fit/generate, bone naming/roll/collections, DEF/MCH/control layers, IK/FK, robust skinning (heat + proxy fallback), weight-painting rules, correctives, engine game skeletons (Unity, Unreal, Roblox R15), rig validation and deformation stress tests. Use for armature, skinning or weights tasks.
+description: Build and fit Blender armatures, Rigify metarigs and game skeletons. Use for IK/FK, skinning, weight painting, deform bones and stress poses when a mesh collapses at the joints.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Character Rigging
+# Rigging and skinning
 
-The execution model is in `blender-core`. Faces and shape keys are in `blender-facial-shapekeys`, animation in `blender-animation`.
+Identify the working skeleton, deform skeleton, rest pose and target profile. Reuse an existing rig when the job is weight repair or animation. Generating a new skeleton changes how meshes, constraints and actions refer to bones.
 
-## Pipeline (scripts chain; each returns JSON)
-1. **Prepare the mesh**: scale applied, facing **-Y**, feet at Z=0, centered on X=0, symmetric, in T- or A-pose (A-pose 30–45° deforms shoulders better). Run `blender-asset-qa` first.
-2. **Metarig**: `scripts/rigify_build.py -- --add basic_human --fit Body` (`human` adds a full face rig; for games use `--no-face` + shape keys).
-3. **Place the joints** (the fit only scales). Edit bones in X-ray against the mesh: joints sit at the **pivot of rotation** (inside the volume, not on the surface). The elbow and knee need a slight bend toward their natural direction (elbow back, knee forward) so the IK solves the right way. Symmetrize: `bpy.ops.armature.symmetrize()`. Check with `look` (`shading="xray"`).
-4. **Generate**: `--metarig META_Body --generate` gives `RIG_Body` (control rig: FK/IK, IK/FK snapping, tweak bones, bone collections).
-5. **Skin**: `scripts/bind_mesh.py -- --armature RIG_Body --meshes Body`. It uses heat weights, switches to the voxel-proxy transfer automatically when heat fails (non-manifold, kitbashed or AI meshes), then cleans to 4 influences and normalizes.
-6. **Stress test**: `scripts/stress_poses.py -- --armature RIG_Body`, then `look(mode="frames", frames=[1,10,20,30,40,50])`. Fix collapsing elbows, candy-wrapped forearms, a sunken shoulder or a hip crease (below).
-7. **Engine skeleton**: `rigify_build.py -- --rig RIG_Body --game-skeleton` gives `GAME_RIG_Body` = `root` + DEF bones in a clean hierarchy, with `DEF-` stripped, constrained to the control rig and with the meshes re-targeted. Animate with the control rig, then bake to the game skeleton and export it (`blender-animation` → `blender-export-pipelines`).
-8. **Validate**: `scripts/rig_check.py -- --armature GAME_RIG_Body --profile unity|unreal|roblox [--fix]`.
+## Fit a Rigify character
 
-## Bone rules
-- **Layers of a production rig**: `DEF` (deforming, the only ones exported), `ORG` (original metarig copy), `MCH` (mechanism helpers), controls (what animators touch). Never weight to control/MCH bones.
-- **Naming**: `.L`/`.R` suffixes (mirror tools, Rigify and `rig_check` depend on them). Unique, ASCII. Bone collections (`arm.collections.new("FK")`, `bcoll.assign(bone)`) replace the old bone layers.
-- **Roll**: consistent local axes. Y points down the bone; recalc with `armature.calculate_roll(type="GLOBAL_POS_Z")` for limbs, or per chain. Mirrored bones must have mirrored roll (`rig_check` flags this).
-- **Chains**: connected parent→child for limbs. Spine 3–5 bones, neck 1–2. Twist bones on the forearm and upper arm (Rigify's `.001` segments) prevent candy-wrapping.
-- The root bone sits at the origin, Y-forward, carries no weights, and is used for root motion.
-- **Scale**: armature object scale 1, rotation 0. Apply before skinning. Non-uniform bone scale animation breaks engines.
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend body.blend --tool rigify_build -- --add basic_human --fit Body --save metarig.blend
+```
 
-## Weight painting rules (what pros check)
-- ≤ 4 influences per vertex (mobile/Roblox), ≤ 8 on PC if the engine supports it. Always normalized. Weights below 0.01 removed.
-- **Smooth falloff across joints**: a 50/50 blend at the joint line, fading over ~1–2 edge loops. A hard 1/0 cut shows a crease; too wide gives rubbery limbs.
-- **Elbows/knees**: weight the outer side to the upper bone longer so the joint keeps volume. Add a helper/corrective bone or corrective shape for sharp bends.
-- **Shoulders**: blend the clavicle, upper arm and spine. Test arms raised above the head (stress frame 10).
-- **Hips**: the thigh-pelvis blend in front stays tight (crease) and soft at the back (glutes).
-- **Head/neck**: rigid head (100% head bone above the jawline), smooth neck blend. Props (helmets, armor plates) get 100% weight to a single bone, so they stay rigid with no stretching.
-- **Mirror**: paint one side, then `object.vertex_group_mirror(all_groups=True, flip_group_names=True, use_topology=False)`, or work with X-mirror on.
-- **Tools** (live): Weight Paint mode with auto-normalize on (5.3 default, with Multi-Paint and Mirror Vertex Groups; brushes `Add Weight`/`Set Weight`, plus automasking), the gradient tool, Smooth (`vertex_group_smooth`), Levels, and `object.data_transfer` from a good mesh (clothing gets its weights from the body).
+`--fit` scales a metarig. It cannot infer anatomical pivots. Check feet, knee bend, femoral heads, pelvis, shoulders, elbows and wrists in orthogonal X-ray views. Place joints inside the volume and give elbows and knees a slight bend in the desired IK plane. Preserve a matching A or T rest pose for the intended retargeter. Use `human` for a detailed face or `basic_human` with separate facial shapes.
 
-## Correctives (beyond weights)
-Corrective shape keys driven by bone rotation fix elbows, knees and shoulders in hero rigs. Sculpt the fix in the posed state (`modifier_apply_as_shapekey` or the Corrective Shape Keys add-on approach), then drive the key value from the bone's local rotation (driver `TRANSFORMS` var `ROT_X` in `LOCAL_SPACE`, mapped from 0 at rest to 1 at full bend). Games: correctives export as blendshapes. Drive them in the engine (UE Pose Driver / Unity script) or bake them into the animation.
+Save the fitted edits as `fitted.blend` before generating.
 
-## Engine skeleton specifics
-- **Unity Humanoid**: Hips → Spine → Chest → Neck → Head, plus limbs. The game skeleton maps automatically (`rig_check --profile unity` shows the mapping). T-pose bind pose recommended.
-- **Unreal**: retarget to the UE5 Mannequin with IK Retargeter. Matching names (`pelvis`, `spine_01`, `thigh_l`...) speeds up chain mapping (`--profile unreal` lists the gaps). No leaf bones.
-- **Roblox R15**: a fixed hierarchy and names (`LowerTorso`, `UpperTorso`, `LeftUpperArm`...), `Root > HumanoidRootNode > LowerTorso`, no weights on Root, ≤ 4 influences. Build it manually or from Roblox's Blender template rather than Rigify. Details are in `blender-export-pipelines/references/roblox.md`.
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend fitted.blend --tool rigify_build -- --metarig META_Body --generate --save control.blend
+```
 
-## Gotchas
-- `rigify_generate` needs the metarig **selected and active** (`temp_override` isn't enough). The scripts handle this.
-- "Bone Heat Weighting: failed to find solution" comes from non-manifold, intersecting parts or tiny scale. `bind_mesh.py` falls back to proxy. Fix the scale first.
-- Meshes parented with "Keep Transform" but with unapplied scale get a double transform. Apply the scale before parenting.
-- Modifier order: Armature should come **after** shape-key-like deforms and **before** Subdivision/Corrective Smooth (Corrective Smooth after Armature reduces collapsing).
-- 5.0: `bone.select` is gone. Use `pose_bone.select` or `edit_bone.select`. `bone.hide` affects edit bones too.
+Read the returned `rig` name. The examples below assume the generated rig is named `rig`. Use the actual value. Keep the metarig for regeneration. Rigify uses control bones for animation, `DEF-` for deformation and `ORG-` and `MCH-` for internal functions. Rigify generation requires the metarig to be selected and active.
+
+## Bind and check weights
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend control.blend --tool bind_mesh -- --armature rig --meshes Body --limit 4 --save skinned.blend
+python skills/blender-core/scripts/run_in_blender.py --blend skinned.blend --tool rig_check -- --armature rig --meshes Body --profile game
+python skills/blender-core/scripts/run_in_blender.py --blend skinned.blend --tool stress_poses -- --armature rig --save stress.blend
+```
+
+`bind_mesh` replaces existing Armature modifiers on named meshes. Preserve painted weights before rebinding. Auto uses bone heat and falls back to voxel-proxy transfer when too many vertices remain unweighted. `--method proxy` requests transfer directly. Check the returned method, unweighted vertices, maximum influences and actual joint motion.
+
+`rig_check --fix` cleans, limits and normalizes deform groups. It preserves unrelated masks and reports groups without bones. Verify that your character has the right armature before applying it. A sampled symmetry warning can reflect an intentional asymmetry.
+
+| Pose | Inspect | Typical correction |
+|---|---|---|
+| 1, rest | Double transforms or detached clothing | Check parent inverse, scale and Armature modifier order |
+| 10, arms raised | Shoulder collapse, moving chest | Spread clavicle and upper-arm influence across support loops |
+| 20, elbows bent | Creasing, forearm twist | Adjust outer bend falloff, twist distribution or a corrective |
+| 30 and 40, knee lift and crouch | Pinched knee, hip volume, feet | Move the pivot and refine the thigh-to-pelvis transition |
+| 50, torso and head turn | Neck shear and sliding accessories | Check spine roll and rigid attachment weights |
+
+Read `missing_roles`. A missing bone means the corresponding motion was never tested. Review the actual evaluated mesh. Keep stress poses in a separate file. `--clear` removes the generated test action and restores the previous action, recorded IK/FK controls and original range if unchanged. Do production work from `skinned.blend`.
+
+## Prepare a destination skeleton
+
+- For `--rig rig --game-skeleton` use a copy of the validated bind. The script creates a constrained root and deform hierarchy, strips `DEF-` unless `--keep-prefix`, redirects Armature modifiers and may reparent the meshes. It refuses to delete an existing game rig. Use the returned `game_skeleton.name`.
+- Check one intended root, rest transforms, roll and consistent side suffixes. The local Y axis follows the bone. Use bone collections and `pose_bone.select` or `edit_bone.select` in 5.x.
+- For Unity inspect `profile.humanoid_map`. For Unreal verify retarget chains and root motion. For Roblox R15 use the target template and `blender-export-pipelines/references/roblox.md`. A generic generated hierarchy does not establish compliance.
+- Drive correctives from local joint rotation where needed. Verify zero influence at rest, full influence at the extreme and interpolation between. Recreate drivers in the destination or bake supported channels.
+
+Bake from controls with `blender-animation`. Run `rig_check` on the game skeleton, inspect constraint warnings and visually compare deformation on the same poses. Verify delivered skin and motion with `blender-interchange-qa`.

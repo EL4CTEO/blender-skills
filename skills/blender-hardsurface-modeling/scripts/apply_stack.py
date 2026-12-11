@@ -34,16 +34,24 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
     bx.object_mode()
     obs = bx.objects(objects)
     cut_obs = [bpy.data.objects[n] for n in cutters or []]
+    obs = [ob for ob in obs if ob not in cut_obs]
+    if not obs or any(ob.type != "MESH" for ob in obs + cut_obs):
+        raise ValueError("use mesh cutters and at least one separate target mesh")
+    if width is not None and width <= 0 or segments is not None and segments < 1:
+        raise ValueError("width and segment count must be positive")
+    bpy.context.view_layer.update()
     for c in cut_obs:
         c.display_type = "WIRE"
         c.hide_render = True
         c.visible_shadow = False
     report = {}
     for ob in obs:
-        if ob in cut_obs:
-            continue
-        for m in [m for m in ob.modifiers if m.name.startswith(PREFIX)]:
-            ob.modifiers.remove(m)
+        for name in ob.get("_bas_stack_modifiers", "").splitlines():
+            if name in ob.modifiers:
+                ob.modifiers.remove(ob.modifiers[name])
+        if ob.data.users > 1:
+            ob.data = ob.data.copy()
+        previous = {m.name for m in ob.modifiers}
         _smooth_faces(ob.data)  # harden normals / weighted normals need smooth shading
         w = width or max(ob.dimensions) * 0.01 / max(max(ob.scale), 1e-6)
         for c in cut_obs:
@@ -62,7 +70,8 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
             sub.levels, sub.render_levels = 2, 2
             with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob],
                                            selected_editable_objects=[ob]):
-                bpy.ops.object.shade_auto_smooth(angle=math.radians(angle))
+                if bpy.ops.object.shade_auto_smooth(angle=math.radians(angle)) != {"FINISHED"}:
+                    raise RuntimeError(f"Smooth by Angle failed for {ob.name}")
             sba = ob.modifiers[-1]
             sba.name = f"{PREFIX}SmoothByAngle"
         else:
@@ -77,16 +86,21 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
             t.quad_method, t.ngon_method = "BEAUTY", "BEAUTY"
         before = bx.mesh_tris(ob, evaluated=False)
         after = bx.mesh_tris(ob)
+        generated = [m.name for m in ob.modifiers if m.name not in previous]
+        ob["_bas_stack_modifiers"] = "\n".join(generated)
         applied = []
         if apply and ob.data.shape_keys:  # bevel/boolean change topology: shape keys can't survive
             applied.append("SKIPPED: mesh has shape keys (stack left live; apply after baking/removing keys)")
         elif apply:
             # names first: a modifier struct is freed once applied (reading it after = garbage/crash)
-            for name in [m.name for m in ob.modifiers if m.name.startswith(PREFIX)]:
+            for name in generated:
                 with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob],
                                                selected_editable_objects=[ob]):
                     res = bpy.ops.object.modifier_apply(modifier=name, single_user=True)
-                applied.append(name if res == {"FINISHED"} else f"FAILED:{name}")
+                if res != {"FINISHED"}:
+                    raise RuntimeError(f"{ob.name}: could not apply {name}")
+                applied.append(name)
+            del ob["_bas_stack_modifiers"]
         report[ob.name] = {"bevel_width": round(w, 5), "tris_base": before, "tris_final": after,
                            "stack": [m.name for m in ob.modifiers], "applied": applied}
     return {"ok": True, "preset": preset, "objects": report}

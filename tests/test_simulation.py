@@ -19,6 +19,16 @@ def test_rigid_body_drop_and_keys():
     assert bpy.data.objects["Crate"].animation_data.action is not None
 
 
+def test_only_active_body_uses_centimeter_scene_mass_units():
+    sc = bpy.context.scene
+    sc.unit_settings.system, sc.unit_settings.scale_length = "METRIC", 0.01
+    fx.cube("Block", size=50)
+    other = fx.cube("Unrelated")
+    tool = skill_module("blender-simulation", "sim_setup")
+    r = tool.run(rigid=True, active=["Block"], density=500)
+    assert abs(r["rigid"]["Block"]["mass"] - 62.5) < 0.01 and other.rigid_body is None
+
+
 def test_classic_cloth_drapes_on_collider():
     fx.cube("Table", size=1, location=(0, 0, 0.5))
     _grid("Cloth", z=1.5)

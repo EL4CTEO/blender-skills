@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Texture Baking"
+  short_description: "Bake high-poly details and packed texture maps"
+  default_prompt: "Use $blender-texture-baking to bake the surface detail to the low-poly mesh and check for seams and projection misses."

@@ -49,6 +49,8 @@ def run(objects=None, budget=None, include_extras=False, **_):
     or materials unless include_extras=True: only LOD0 is drawn at a time and collision is never rendered."""
     bx.object_mode()
     obs = bx.objects(objects, types=("MESH",))
+    if not obs or any(o.type != "MESH" for o in obs):
+        raise ValueError("pass one or more mesh names to measure")
     notes = []
     if obs and not any(role(o) == "render" for o in obs):
         include_extras = True  # only LODs/proxies were asked for: measure them rather than report 0
@@ -111,6 +113,7 @@ def run(objects=None, budget=None, include_extras=False, **_):
         if b["bones"] and bones > b["bones"]:
             over.append(f"bones {bones} > {b['bones']}")
         rep["budget"] = {"name": budget, "limits": b, "over": over, "pass": not over}
+        rep["pass"] = not over
     return rep
 
 

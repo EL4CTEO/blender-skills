@@ -29,7 +29,7 @@ PROFILES = {
     "game":   dict(zf="e", fl="e", inv="e", inc="e", nm="w", bd=None, dg="e", dup="w", ng="w", sc="e", uv="e", wt="e", mt="e"),
     "render": dict(zf="e", fl="e", inv="w", inc="w", nm=None, bd=None, dg="w", dup="w", ng=None, sc="w", uv="w", wt="w", mt="e"),
     "print":  dict(zf="e", fl="e", inv="e", inc="e", nm="e", bd="e", dg="e", dup="e", ng=None, sc="w", uv=None, wt=None, mt=None),
-    "roblox": dict(zf="e", fl="e", inv="e", inc="e", nm="w", bd="w", dg="e", dup="w", ng="e", sc="e", uv="e", wt="e", mt="e"),
+    "roblox": dict(zf="e", fl="e", inv="e", inc="e", nm="e", bd="e", dg="e", dup="w", ng="e", sc="e", uv="e", wt="e", mt="e"),
 }
 TRI_LIMIT = {"roblox": 20000}
 
@@ -77,7 +77,8 @@ def _material_issues(ob):
                 if n.outputs["Color"].is_linked or n.outputs["Alpha"].is_linked:
                     out.append((False, f"{mat.name}: image node {n.name!r} has no image"))
                 continue
-            if img.source == "FILE" and not img.packed_file and not os.path.exists(bpy.path.abspath(img.filepath)):
+            if img.source == "FILE" and not img.packed_file and not os.path.isfile(
+                    bpy.path.abspath(img.filepath, library=img.library)):
                 out.append((True, f"{mat.name}: missing texture file {img.filepath!r}"))
             reach = _feeds(n.outputs["Color"])
             data_use = sorted({s for t, s in reach if t == "BSDF_PRINCIPLED" and s in DATA_INPUTS}
@@ -143,7 +144,7 @@ def _uv_stats(ob, bm_local):
     over = np.zeros((n, n), dtype=bool)
     step = max(1, len(bm_local.faces) // 30000)  # sample huge meshes
     for f in list(bm_local.faces)[::step]:
-        pts = [l[uv].uv.copy() for l in f.loops]
+        pts = [loop[uv].uv.copy() for loop in f.loops]
         for p in pts:
             total += 1
             if p.x < -1e-4 or p.y < -1e-4 or p.x > 1.0001 or p.y > 1.0001:
@@ -216,7 +217,7 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
         m["loose_verts"] = sum(1 for v in bm.verts if not v.link_edges)
         m["degenerate_faces"] = sum(1 for f in bm.faces if f.calc_area() < 1e-10)
         m["zero_length_edges"] = sum(1 for e in bm.edges if e.calc_length() < 1e-7)
-        directed = Counter((l.vert.index, l.link_loop_next.vert.index) for f in bm.faces for l in f.loops)
+        directed = Counter((loop.vert.index, loop.link_loop_next.vert.index) for f in bm.faces for loop in f.loops)
         m["inconsistent_normals_edges"] = sum(1 for k, c in directed.items() if c > 1)
         kd = KDTree(len(bm.verts))
         for v in bm.verts:
@@ -274,7 +275,7 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
                 warnings.append(msg)
         # weights
         arm_mod = next((md for md in ob.modifiers if md.type == "ARMATURE" and md.object), None)
-        if arm_mod and ob.vertex_groups:
+        if arm_mod and arm_mod.use_vertex_groups and not arm_mod.use_bone_envelopes:
             deform = {b.name for b in arm_mod.object.data.bones if b.use_deform}
             gidx = {g.index for g in ob.vertex_groups if g.name in deform}
             unweighted = over4 = 0
@@ -296,6 +297,8 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
             if m["uv_maps"] == 0:
                 flag("uv", f"{ob.name}: no UV map")
             else:
+                if profile == "roblox" and m["uv_maps"] != 1:
+                    flag("uv", f"{ob.name}: expected one UV set, found {m['uv_maps']}")
                 if m["uv_zero_area_faces"]:
                     flag("uv", f"{ob.name}: {m['uv_zero_area_faces']} zero-area UV faces")
                 if m["uv_oob_pct"] > 0 and profile in ("roblox",):
@@ -328,7 +331,7 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
 
     if len(tris) > max_tris:
         warnings.append(f"{len(tris)} tris > max_tris {max_tris}: z-fighting/floating checks skipped")
-        return _result(errors, warnings, per, min_z, tol, [], [], [])
+        return _result(errors, warnings, per, min_z, tol, [], [], [], skipped=["zfighting", "floating"])
 
     bvh = BVHTree.FromPolygons(verts, tris, epsilon=0.0)
     tri_sets = [set(t) for t in tris]
@@ -414,11 +417,12 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
     return _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed)
 
 
-def _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed=()):
+def _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed=(), skipped=None):
     ground = None if min_z == math.inf else round(min_z, 4)
     if ground is not None and abs(ground) > max(tol, 1e-3):
         warnings.append(f"asset lowest point z={ground} (not resting on ground plane z=0)")
-    return {"ok": True, "pass": not errors, "errors": errors, "warnings": warnings,
+    return {"ok": True, "pass": not errors and not skipped, "errors": errors,
+            "warnings": warnings, "skipped": skipped or [],
             "ground_z": ground, "zfighting": zf, "floating": floating,
             "back_to_back": contact, "enclosed": list(enclosed), "objects": per}
 

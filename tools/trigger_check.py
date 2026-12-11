@@ -29,7 +29,7 @@ CASES = [
     ("cloth draping over a table and rigid body crates falling", "blender-simulation"),
     ("write a blender add-on with an operator and a panel", "blender-addon-development"),
     ("batch convert a folder of fbx files to glb headless", "blender-pipeline-automation"),
-    ("bevel and boolean a hard-surface weapon with weighted normals", "blender-hardsurface-modeling"),
+    ("bevel and boolean a hard-surface equipment case with weighted normals", "blender-hardsurface-modeling"),
     ("sculpt a creature with multires and voxel remesh", "blender-sculpting"),
     ("organize collections, naming conventions and asset library", "blender-scene-setup"),
     ("make a complete game-ready character from an AI generated mesh", "blender-workflow-recipes"),
@@ -50,6 +50,38 @@ CASES = [
     ("track the camera from this footage and solve it", "blender-video-editing"),
     ("retarget mixamo mocap onto my rig", "blender-animation"),
     ("check the walk cycle loops without a pop", "blender-animation"),
+    ("the bag gets cropped in portrait frames, check camera safe areas", "blender-camera-framing"),
+    ("fit an orthographic camera with copy space for the headline", "blender-camera-framing"),
+    ("check near clipping and lens shift while the subject moves", "blender-camera-framing"),
+    ("composite this still background plate behind the render using alpha", "blender-compositing"),
+    ("my compositor Viewer has bloom but the final render is different", "blender-compositing"),
+    ("adjust saturation in scene-linear space without changing the existing grade", "blender-compositing"),
+    ("open an SPZ capture and inspect the point budget and opacity", "blender-gaussian-splats"),
+    ("clean up a gaussian splat scan in a PLY file without losing spherical harmonics", "blender-gaussian-splats"),
+    ("re-import my delivered GLB and compare its dimensions with the original mesh", "blender-interchange-qa"),
+    ("find why the character has broken deformation after a round-trip FBX export", "blender-interchange-qa"),
+    ("did morph targets and animated vertex positions survive the export", "blender-interchange-qa"),
+    ("which tools can I use to inspect the open blend via MCP", "blender-core"),
+    ("debug a manifest error and registration when I reload this extension", "blender-addon-development"),
+    ("check missing textures and flipped normals before delivery", "blender-asset-qa"),
+    ("the elbows collapse at the joints during IK stress poses", "blender-character-rigging"),
+    ("transfer weights to pants and check poke-through at the knees", "blender-clothing"),
+    ("do my facial shape keys actually deform the cheeks", "blender-facial-shapekeys"),
+    ("measure mobile texture memory and triangle budgets", "blender-game-optimization"),
+    ("inspect sockets in a procedural modifier built from JSON", "blender-geometry-nodes"),
+    ("curl and clump the beard guide curves", "blender-hair-grooming"),
+    ("fix pinching around the bevel on this mechanical part", "blender-hardsurface-modeling"),
+    ("light a product backdrop with a three-point rig", "blender-lighting-lookdev"),
+    ("check the ORM color spaces on a Principled BSDF material", "blender-pbr-materials"),
+    ("shard a library inventory across multiple Blender processes", "blender-pipeline-automation"),
+    ("use multi-camera EXR passes for the animation", "blender-rendering"),
+    ("retopologize a scanned object and pack UV islands for a lightmap", "blender-retopology-uv"),
+    ("link asset libraries and organize overrides", "blender-scene-setup"),
+    ("use dyntopo masks and face sets to sculpt organic forms", "blender-sculpting"),
+    ("pin the cloth corners and bake the cache with colliders", "blender-simulation"),
+    ("draw ink contours with Grease Pencil Line Art", "blender-stylized-npr"),
+    ("bake curvature and thickness from the high-poly source", "blender-texture-baking"),
+    ("plan a complete baked prop with LODs from blockout through handoff", "blender-workflow-recipes"),
 ]
 
 
@@ -68,15 +100,20 @@ def main():
         for t in d:
             idf[t] = idf.get(t, 0) + 1
     idf = {t: math.log(n / c) + 0.1 for t, c in idf.items()}
+    coverage = {name: sum(target == name for _, target in CASES) for name in descs}
+    missing = [name for name, count in coverage.items() if count < 2]
+    if missing:
+        print(f"Need at least two routing examples for {missing}")
     fails = 0
     for prompt, want in CASES:
         q = set(toks(prompt))
-        ranked = sorted(descs, key=lambda k: -sum(idf.get(t, 0) for t in q & descs[k]))
-        ok = want in ranked[:2]
+        scores = {name: math.fsum(idf[t] for t in q & terms) for name, terms in descs.items()}
+        ranked = sorted(descs, key=lambda name: (-scores[name], name))
+        ok = want in ranked[:2] and scores[want] > 0
         fails += not ok
         print(f"{'ok ' if ok else 'MISS'} {want:<30} top: {ranked[0]}, {ranked[1]}  <- {prompt}")
-    print(f"{len(CASES) - fails}/{len(CASES)} in top-2")
-    return 1 if fails > len(CASES) // 10 else 0
+    print(f"{len(CASES) - fails}/{len(CASES)} in top-2 across {len(descs)} skills (lexical heuristic)")
+    return 1 if fails or missing else 0
 
 
 if __name__ == "__main__":

@@ -36,29 +36,6 @@ SUFFIX = {"normal": "N", "ao": "AO", "roughness": "R", "basecolor": "BC", "metal
           "combined": "C", "position": "POS"}
 
 
-def _set_device(sc, device):
-    sc.cycles.device = "CPU"
-    if device == "CPU":
-        return "CPU"
-    try:
-        prefs = bpy.context.preferences.addons["cycles"].preferences
-        for backend in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
-            try:
-                prefs.compute_device_type = backend
-            except TypeError:
-                continue
-            prefs.refresh_devices()
-            gpus = [d for d in prefs.devices if d.type != "CPU"]
-            if gpus:
-                for d in prefs.devices:
-                    d.use = d.type != "CPU"
-                sc.cycles.device = "GPU"
-                return backend
-    except Exception:
-        pass
-    return "CPU"
-
-
 def _signal_override(mats, key):
     """Route a per-material signal into an Emission shader. Returns an undo list."""
     undo = []
@@ -98,7 +75,6 @@ def _pointiness_override(objs, gain=4.0):
     """Give every slot of `objs` an emission of Geometry > Pointiness (0.5 flat, >0.5 convex, <0.5 concave),
     centred and boosted by `gain`. Returns a function that puts the original materials back."""
     mat = bpy.data.materials.new("__BAKE_CURV__")
-    mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     geo = nt.nodes.new("ShaderNodeNewGeometry")
@@ -198,13 +174,15 @@ def _blur(x, r):
     return x
 
 
-def _curvature_from_normal(img_n, res, strength=1.5):
+def _curvature_from_normal(img_n, res, strength=1.5, directx=False):
     """Divergence of the tangent normal field: convex > 0.5 (white), concave < 0.5 (dark)."""
     a = np.empty(res * res * 4, dtype=np.float32)
     img_n.pixels.foreach_get(a)
     a = a.reshape(res, res, 4)
     r = max(1, res // 512)  # smooth 8-bit stepping; scale with resolution
     nx, ny = _blur(a[..., 0] * 2 - 1, r), _blur(a[..., 1] * 2 - 1, r)
+    if directx:
+        ny = -ny
     dx = np.roll(nx, -1, axis=1) - np.roll(nx, 1, axis=1)
     dy = np.roll(ny, -1, axis=0) - np.roll(ny, 1, axis=0)
     c = np.clip(0.5 + _blur(dx + dy, r) * strength * res / 512, 0, 1)
@@ -224,6 +202,10 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
         raise ValueError("--low is required")
     lo = bpy.data.objects[low]
     his = [bpy.data.objects[h] for h in (high or [])]
+    if lo in his or any(ob.type != "MESH" for ob in [lo, *his]):
+        raise ValueError("use distinct high and low mesh objects")
+    if res < 1 or samples < 1 or margin_px < 0:
+        raise ValueError("use positive resolution and samples with a non-negative margin")
     if not lo.data.uv_layers:
         raise ValueError(f"{low} has no UVs (see blender-retopology-uv)")
     maps = maps or (["normal", "ao"] if his else ["basecolor", "roughness", "metallic", "normal"])
@@ -231,39 +213,43 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
     warnings = []
     if "curvature" in maps and "normal" not in maps and not his:
         maps = ["normal"] + maps  # no high mesh: curvature is derived from the normal map
-    name = name or low.removeprefix("SM_")
+    name = bpy.path.clean_name(name or low.removeprefix("SM_"))
     out_dir = bpy.path.abspath(out)
     os.makedirs(out_dir, exist_ok=True)
     sc = bpy.context.scene
-    prev_engine = sc.render.engine
-    sc.render.engine = "CYCLES"
-    backend = _set_device(sc, device)
-    sc.cycles.samples = samples
-    sc.cycles.use_denoising = False
     bake = sc.render.bake
-    bpy.context.view_layer.update()
-    diag = max(lo.dimensions.length, 1e-3)
-    _thick_dist = diag * 0.1
-    ext = extrusion if extrusion is not None else diag * 0.02
-    bake.margin, bake.margin_type = margin_px, "EXTEND"
-    bake.use_selected_to_active = bool(his)
-    bake.cage_extrusion = ext
-    bake.max_ray_distance = ext * 2 if his else 0.0
-    bake.use_cage = bool(cage)
-    if cage:
-        bake.cage_object = bpy.data.objects[cage]
-    bake.normal_space = "TANGENT"
-    bake.normal_r, bake.normal_g, bake.normal_b = "POS_X", ("NEG_Y" if directx else "POS_Y"), "POS_Z"
-    bake.target = "IMAGE_TEXTURES"
-    bake.use_clear = True
-    if uv_layer:
-        lo.data.uv_layers.active = lo.data.uv_layers[uv_layer]
-    src_objs = his or [lo]
-    src_mats = {s.material for o in src_objs for s in o.material_slots if s.material}
-    bx.select_only(his + [lo], active=lo)
-    results, images = {}, {}
-    isolated, fallback = set(), set()
-    try:
+    settings = [(sc.render, "engine"), (sc.cycles, "samples use_denoising"),
+                (bake, "margin margin_type use_selected_to_active cage_extrusion max_ray_distance "
+                       "use_cage cage_object normal_space normal_r normal_g normal_b target use_clear"),
+                (lo.data.uv_layers, "active_index")]
+    with bx.keep_selection(), bx.revealed([lo, *his]), bx.keep_settings(*settings), bx.cycles_device(sc, device) as backend:
+        sc.render.engine = "CYCLES"
+        sc.cycles.samples = samples
+        sc.cycles.use_denoising = False
+        bpy.context.view_layer.update()
+        diag = max(lo.dimensions.length, 1e-3)
+        _thick_dist = diag * 0.1
+        ext = extrusion if extrusion is not None else diag * 0.02
+        bake.margin, bake.margin_type = margin_px, "EXTEND"
+        bake.use_selected_to_active = bool(his)
+        bake.cage_extrusion = ext
+        bake.max_ray_distance = ext * 2 if his else 0.0
+        bake.use_cage = bool(cage)
+        if cage:
+            bake.cage_object = bpy.data.objects[cage]
+        bake.normal_space = "TANGENT"
+        bake.normal_r, bake.normal_g, bake.normal_b = "POS_X", ("NEG_Y" if directx else "POS_Y"), "POS_Z"
+        bake.target = "IMAGE_TEXTURES"
+        bake.use_clear = True
+        if uv_layer:
+            lo.data.uv_layers.active = lo.data.uv_layers[uv_layer]
+        src_objs = his or [lo]
+        src_mats = {s.material for o in src_objs for s in o.material_slots if s.material}
+        bx.select_only(his + [lo], active=lo)
+        if any(not ob.select_get() for ob in [lo, *his]):
+            raise ValueError("one or more bake targets cannot be selected in this view layer")
+        results, images = {}, {}
+        isolated, fallback = set(), set()
         for key in maps:
             from_high = key == "curvature" and bool(his) and "curvature" not in fallback
             if key == "curvature" and not from_high:
@@ -317,15 +303,16 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
                     warnings.append("curvature: the high mesh is too coarse for Pointiness (flat map); used the "
                                     "normal-derived curvature instead. Subdivide the high mesh for cleaner edges.")
                     continue
-            path = os.path.join(out_dir, f"{img.name}.png")
-            img.filepath_raw, img.file_format = path, "PNG"
+            suffix, fmt = (".exr", "OPEN_EXR") if key == "position" else (".png", "PNG")
+            path = os.path.join(out_dir, f"{img.name}{suffix}")
+            img.filepath_raw, img.file_format = path, fmt
             img.save()
             images[key] = img
             results[key] = path
         if "curvature" in maps and (not his or "curvature" in fallback):
             img = bpy.data.images.new(f"T_{name}_CURV", res, res, alpha=False, is_data=True)
             img.colorspace_settings.name = "Non-Color"
-            img.pixels.foreach_set(_curvature_from_normal(images["normal"], res))
+            img.pixels.foreach_set(_curvature_from_normal(images["normal"], res, directx=directx))
             path = os.path.join(out_dir, f"{img.name}.png")
             img.filepath_raw, img.file_format = path, "PNG"
             img.save()
@@ -347,12 +334,13 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
             img.filepath_raw, img.file_format = path, "PNG"
             img.save()
             results["orm"] = path
-    finally:
-        sc.render.engine = prev_engine
     rep = {"ok": True, "device": backend, "extrusion": round(ext, 5), "res": res,
            "maps": {k: bpy.path.relpath(v) if bpy.data.filepath else v for k, v in results.items()}}
     if isolated:
         rep["ao_ignored_objects"] = sorted(isolated)  # hidden from AO/thickness rays so they cannot occlude
+    if pack_orm:
+        rep["orm_defaults"] = {k: v for k, v in (("ao", 1.0), ("roughness", 0.5), ("metallic", 0.0))
+                               if k not in images}
     if warnings:
         rep["warnings"] = warnings
     return rep

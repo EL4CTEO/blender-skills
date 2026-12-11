@@ -1,54 +1,43 @@
 ---
 name: blender-facial-shapekeys
-description: Facial rigs and shape keys in Blender 5.3 - ARKit 52 blendshapes, visemes for lip-sync, sculpting expressions, splitting symmetric shapes into Left/Right, mirroring, corrective and combination shapes, drivers and control rigs, bone+blendshape hybrids, export to engines (Unity, Unreal, Roblox dynamic heads, VRM/web). Use for faces, expressions, lip-sync, or any shape-key work.
+description: Set up Blender shape keys and facial rigs. Use for ARKit blendshapes, lip-sync visemes, mirrored expressions, corrective morphs and drivers. Check whether keys actually deform the mesh.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Facial Rig & Shape Keys
+# Facial animation and shape keys
 
-The execution model is in `blender-core`. The body rig is in `blender-character-rigging`.
+First determine the facial control contract. Use a shape set for tracked expressions or lip sync, bones for rotations such as jaw and gaze, or a hybrid when the destination supports both. Confirm the neutral pose and left/right convention. Preserve vertex count and order once the keys exist.
 
-## Choose the approach
-| Approach | Use | Notes |
-|---|---|---|
-| **Blendshapes (ARKit 52)** | games, VTubers, mocap (iPhone/Live Link Face), web/VRM | the industry interchange set; each shape is sculpted |
-| **Bones** (jaw, eyes, lids, brows, lips) | stylized, low memory, mobile | jaw + eyes as bones are almost always right |
-| **Hybrid** | most production game heads | jaw/eye/tongue bones + blendshapes for everything soft |
-| **Rigify face** (`human` metarig) | film-style keyframe animation inside Blender | 100+ face bones, heavy for engines |
+## Inspect and create channels
 
-## Procedure (blendshapes)
-1. The head mesh needs clean loops around the eyes and mouth (`blender-retopology-uv`), with eyes, teeth and tongue as separate objects parented or weighted to bones.
-2. `scripts/shapekeys.py -- --mesh Head --create arkit` (or `--create visemes` for the 15 Oculus visemes) creates empty, correctly named keys.
-3. Sculpt each key (live: sculpt mode on the active key, `use_shape_key_edit_mode`). Symmetric expressions can be sculpted once, then `--split eyeBlink` gives `eyeBlinkLeft/Right` with a soft blend across X=0 (`--falloff` m).
-4. `--mirror browDownLeft` builds `browDownRight` (topology-independent mirror).
-5. `--report` lists unsculpted keys, the max offset per key, and missing ARKit names. A shape is done only when every key moves and nothing is left over.
-6. Optional: `--drivers FaceCtrl` adds a controller with 0–1 custom properties driving each key, for keyframing in Blender.
-7. Check the extremes and **combinations** (jawOpen + mouthSmile, eyeBlink + eyeSquint) with `look`. Fix them with corrective combination keys driven by the product of two keys.
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend actor.blend --tool shapekeys -- --mesh Head --report
+python skills/blender-core/scripts/run_in_blender.py --blend actor.blend --tool shapekeys -- --mesh Head --create arkit --report --save channels.blend
+```
 
-## Shape key rules
-- Shapes are **deltas from Basis**. Never change the Basis topology after creating keys (adding or removing verts destroys every key).
-- One action per key. No head or neck movement inside face keys (bones do that). Keep eyelids sliding over the eye surface, not through it (check with `blender-asset-qa` zfighting on lid/eye).
-- Range 0–1. `slider_max` can be raised for exaggeration, but engines clamp to 0–1.
-- Relative keys (`use_relative=True`, the default) are the only kind that exports.
-- Name exactly per spec (case-sensitive): `eyeBlinkLeft`, not `EyeBlink_L`. Engines map by name.
-- Keys on meshes with Subdivision: sculpt at level 0, and keep the subdivision modifier **after** the shape keys (they're evaluated first anyway).
-- Applying modifiers on a mesh with shape keys fails. Use `modifier_apply_as_shapekey` for deform modifiers, or apply them before creating keys.
+`--report` on an unkeyed mesh leaves it unkeyed. `--create arkit` adds missing names from the 52-channel set. `--create visemes` adds 15 speech channels. Newly created keys start at zero. These are **empty channels** until sculpted or populated from corresponding geometry. Check `unsculpted`, `max_offset` and, for ARKit, `arkit_missing`.
 
-## Correctives and combination shapes
-- Corrective for a bone pose: sculpt in the posed state, then drive with a `TRANSFORMS` variable (`ROT_X`, `LOCAL_SPACE`, mapped to 0–1).
-- Combination: key `jawOpen_mouthSmile` with driver `SCRIPTED` expression `a*b`, from the two key values (`SINGLE_PROP` `key_blocks["jawOpen"].value`). Simple expressions don't need Python auto-run.
+- Confirm Basis, vertex correspondence and the intended neutral expression from front and profile views. Keep separate eyes, teeth and tongue aligned with the jaw and eye controls. Avoid duplicating jaw motion in both a bone and a morph.
+- Work on one expression at a time with the rest neutral. `shape_key_add(from_mix=False)` starts from the reference shape. `from_mix=True` captures the current combination. Set new values explicitly, especially when authoring through bpy.
+- A blink should follow the eyeball surface and close at the lid margin. Test gaze extremes. For lip closure check contact in profile and the corners at a moderate jaw opening.
 
-## Engine notes
-- **Unity**: FBX blendshapes. In the Model importer, set Blend Shape Normals = Calculate (or Import if smoothing was exported). ARKit names map to the AR Foundation face-tracking samples.
-- **Unreal**: morph targets ("Import Morph Targets"). Live Link Face / MetaHuman Animator use ARKit names, and the Pose Asset maps the curves. No leaf bones.
-- **Roblox dynamic heads**: FACS-based poses with Roblox-specific names, authored as animation frames on a head rig (Creator Hub "Dynamic heads" spec). Build from the official Blender template. ARKit sculpts can be reused by renaming/mapping. Head ≤ 4,000 tris.
-- **VRM / web (three-vrm, ReadyPlayerMe-style)**: ARKit 52 + visemes as glTF morph targets (`export_morph=True`). Keep the morph-normal export on only if shading needs it (it doubles the size).
-- Drop unused keys before export. Every key costs memory per vertex (glTF sparse accessors help).
+## Split, mirror and control
 
-## Gotchas
-- `ob.shape_key_add(from_mix=False)` copies the Basis. `from_mix=True` bakes the current mix (useful for combos, dangerous by accident).
-- `shape_key_mirror(use_topology=False)` needs a mesh symmetric on X. Run it on the **active** key (the script handles this).
-- Driver variables on shape keys use the Key ID (`ob.data.shape_keys`), not the mesh: `fc = kb.driver_add("value")`.
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend sculpted.blend --tool shapekeys -- --mesh Head --split eyeBlink --falloff 0.015 --report --save split.blend
+```
+
+This example requires a sculpted, symmetric `eyeBlink` input. `--split` divides the delta from Basis across local X=0. Positive X is treated as character left. `--falloff` sets the transition width in local units. `--style dot` uses `.L` and `.R`. The operation updates coordinates of matching destination keys. Verify the sum of the two deltas reproduces the source and leave the unsplit key at zero.
+
+`--mirror browDownLeft` updates `browDownRight` using positional symmetry. Check center-line vertices and asymmetric regions manually. Existing target coordinates are replaced, so save the source. For meshes with nonmatching sides use an explicit correspondence map.
+
+`--drivers FaceCtrl` creates a controller if needed and connects undriven key values to its properties. Inspect `already_driven` before assuming the new controller owns every key. Existing driver connections are preserved. For a corrective expression, use a driver on the Key datablock with `SINGLE_PROP` variables referencing the two contributing values. A product such as `a*b` activates only where both expressions contribute.
+
+## Verify the expression set
+
+Preview neutral, 50%, full influence, opposing sides and combinations such as blink plus squint or jaw open plus smile. A nonzero maximum displacement may still be a stray vertex. Inspect unaffected regions and silhouettes. In 5.3.0 avoid applying driven keys to Basis. Prefer 5.3.1 for this operation.
+
+For delivery preserve the original rig, export morph targets and reopen the delivery with `check_export --require morphs`. Verify names, directions, normals and runtime driver behavior. Roblox dynamic heads have a separate pose specification. Mapping ARKit names alone does not produce that rig.

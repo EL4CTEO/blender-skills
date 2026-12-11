@@ -1,61 +1,57 @@
 ---
 name: blender-geometry-nodes
-description: Geometry Nodes in Blender 5.3 - fields, domains, attributes, instancing, zones (simulation/repeat/for-each), closures/bundles, lists, SDF grids, node tools, baking, plus a JSON-to-node-tree builder and socket inspector. Use for scattering, procedural assets/environments, parametric tools and modifier inputs.
+description: Build or debug Blender Geometry Nodes tools, procedural modifiers, fields and attributes. Use to inspect sockets, wire a node tree from JSON, instance geometry, or work with repeat and simulation zones.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
 # Geometry Nodes
 
-The execution model is in `blender-core`. Build trees with `scripts/gn_builder.py`, a compact JSON spec that's far cheaper than raw bpy. Look up exact socket names first, because they change between versions:
+Choose the representation first. Keep repeated parts as instances for distribution and layout. Realize a small sample before per-vertex operations or when the destination requires one mesh. For a preset terrain or biome layer use `blender-environment-kits`. For a trained point cloud use `blender-gaussian-splats`.
+
+## Inspect and build
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --tool gn_builder -- --describe GeometryNodeSubdivideMesh GeometryNodeSetShadeSmooth
 ```
-scripts/gn_builder.py -- --describe GeometryNodeDistributePointsOnFaces GeometryNodeInstanceOnPoints
-scripts/gn_builder.py -- --spec scatter.json --apply Ground --set Density=20 Seed=3 Mask=@paint_mask
+
+Read socket names, property choices and errors from the installed build. Inspect dynamic sockets **after** setting the node's mode or data type. The following complete `subdivide.json` works on a mesh named Panel.
+
+```json
+{
+  "name": "GN_PanelResolution",
+  "inputs": [["Geometry", "GEOMETRY"], ["Steps", "INT", 1, {"min": 0, "max": 4}]],
+  "outputs": [["Geometry", "GEOMETRY"]],
+  "nodes": {"sub": ["GeometryNodeSubdivideMesh"]},
+  "links": [["in.Geometry", "sub.Mesh"], ["in.Steps", "sub.Level"], ["sub.Mesh", "out.Geometry"]]
+}
 ```
-`--set Name=@attr` feeds a modifier input from a named attribute. The result reports evaluated vert/face counts and node warnings. The spec format is in the script docstring; full examples are in [references/recipes.md](references/recipes.md).
 
-## Core concepts (get these right or nothing works)
-- **Geometry** flows left→right through sockets with **circle** shapes. **Fields** (diamond sockets) are functions evaluated per element **on the node that consumes them**, in that node's domain/context.
-- **Domains**: Point, Edge, Face, Face Corner, Spline, Instance, Layer. `Capture Attribute` freezes a field at a point in the graph (before topology changes), and `Evaluate on Domain` converts between domains.
-- **Attributes**: built-ins (`position`, `normal`, `sharp_face`, `material_index`, `UVMap`...) plus named ones via `Store Named Attribute`. Named attributes persist after the modifier. That's how GN data reaches shaders (Attribute node) and exporters (glTF `export_attributes`, which exports names starting with `_`).
-- **Instances** are cheap (one mesh, many transforms). **Realize Instances** only when you must edit per-instance geometry or export a single mesh. Realize as late as possible.
-- Inputs exposed on the group interface become **modifier inputs** (5.2: `mod.properties.inputs.<identifier>.value`). Panels group them, menu sockets give enums.
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend panel.blend --tool gn_builder -- --spec subdivide.json --apply Panel --set Steps=2 --save procedural.blend
+```
 
-## Zones and advanced types
-| Feature | Nodes | Use |
-|---|---|---|
-| Simulation zone | `GeometryNodeSimulationInput/Output` (paired) | per-frame state: growth, particles, erosion; bake to keep |
-| Repeat zone | `GeometryNodeRepeatInput/Output` | iterate N times (L-systems, relaxation, recursive subdivision) |
-| For Each Element | `GeometryNodeForeachGeometryElementInput/Output` | run a sub-graph per element (per building lot, per island) |
-| Closures / Bundles (5.0+) | `NodeClosureInput/Output`, `NodeCombineBundle`/`NodeSeparateBundle`, Evaluate Closure | pass functions/structured data around; reusable "strategy" node groups |
-| Lists (5.2) | `GeometryNodeFieldToList`, `ListGetItem`, `ListLength`, `SortList`, `FilterList` | real arrays, not fields |
-| Grids/SDF (4.x–5.x) | `MeshToSDFGrid`, `SDFGridBoolean`, `SDFGridFillet`, `SDFGridOffset`, `GridToMesh` | smooth booleans, remeshing, fillets, voxel effects |
-| Grids/lists/curves (5.3) | `GridSolvePoisson`, `RasterizePoints`, `GridTopologyBoolean`, `GridDeactivateVoxels`, `GetGridNames`, `CombineList`, `ConstructCurves`, `GeometryMaterials`, `FunctionNodeGetVectorComponent` | fluid-like/voxel effects, fixed small lists, curves from position lists |
-| Physics (5.2, experimental) | `GeometryNodeXPBDSolver` + bundles | node-based cloth/hair, see `blender-simulation` |
-| Gizmos | `GizmoLinear/Dial/Transform` | viewport handles for inputs |
-Zones need `input.pair_with_output(output)` (spec key `pairs`), plus items on the output node (`repeat_items`, `state_items`, ...; spec 4th node field).
+`--apply` attaches an editable modifier. In Python the keyword is `apply_to`. Check `evaluated`, `node_warnings` and a visual sample. A single input quad at Steps=2 should become 16 faces. Check a second value and verify the source mesh stayed intact. Empty mesh counts can be valid for instance-only or curve outputs.
 
-## Procedure
-1. Sketch the data flow: source geometry → selection/masks (fields) → generate/instance → transform/randomize → realize/merge → set materials/shading → output.
-2. `--describe` every node type you'll use, then write the spec and build. Check `node_warnings` and the evaluated counts.
-3. Expose only meaningful inputs (density, seed, scale range, materials), with min/max set.
-4. Look at it (`look`), check `blender-asset-qa` if the result will be exported (realized geometry), and check `blender-game-optimization` for instance counts and tris.
-5. Ship: either keep it procedural (the .blend/asset library), or apply the modifier / `visual_geometry_to_objects` for exporters.
+## Author a specification
 
-## Rules
-- Randomness: always expose a `Seed`, and use `Random Value` with the ID/Index field so results stay stable when counts change.
-- Scale-independent setups use `Object Info` (Relative) and real units. Apply the object scale or read it explicitly.
-- Materials: `Set Material` inside the tree. The material must exist in the file, and instances keep their own materials.
-- Shading: GN output loses auto-smooth unless you add `Set Shade Smooth` + (5.x) the `Smooth by Angle` essentials group, or store `sharp_edge`.
-- UVs: primitives output `UVMap` via their UV output. Store it with `Store Named Attribute` (Face Corner, 2D Vector, name `UVMap`) or it's dropped.
-- Performance: avoid realizing millions of instances, prefer Points + instances for scatter, use `Merge by Distance` sparingly, and simulation zones need baking for playback/export (`object.geometry_node_bake_single` or modifier `bakes`).
-- Node tools (`ng.is_tool = True`, `is_mode_edit` etc.) turn a group into an operator in the 3D View menus, for editing workflows.
+- Choose `tree` as `geometry`, `shader` or `compositor`. For a shader material supply `material`. For a node group supply `name`. The builder stages a candidate before replacing a generated tree. A new spec needs a unique name. Reusing the name of a managed group can affect all its users.
+- Each node is `[type, properties, input_defaults, item_collections]`. Trailing fields are optional. Link `node.socket` references. Use stable IDs without dots, and use `in` and `out` for group I/O. Prefer enabled socket names or identifiers. Numeric indices depend on the exact build and mode.
+- Set interface values with `--set Density=20 Seed=3 Mask=@paint_mask` only when those sockets exist. Object, material, image and collection names resolve to typed datablocks. Quote assignments containing spaces.
+- Since 5.2, get an exposed input with `getattr(mod.properties.inputs, socket.identifier)`. Assign `.value` or, for a field, `.type = "ATTRIBUTE"` and `.attribute_name`. Indexing the modifier with a guessed `Socket_2` key can leave the actual value unchanged.
+- See [tested JSON recipes](references/recipes.md) for scatter, a cable profile, a repeat zone, a height attribute and a material. Use `blender-compositing` to add a scene effect to a compositor stack.
 
-## Gotchas
-- 5.2: `mod["Socket_2"]` no longer works. Use `getattr(mod.properties.inputs, ident).value`, and `.type = "ATTRIBUTE"` + `.attribute_name` for attribute inputs. Compare and Random Value **sockets changed**: Random Value now has single dynamic `Min`/`Max`/`Value` sockets typed by `data_type`. Link by name, and `--describe` when unsure.
-- 5.3: Import PLY's output is `Geometry` (was `Mesh`) and is a point cloud for Gaussian-splat files. Curve to Mesh adds `Miter Scale`; Realize Instances adds `Preserve Normals` (negative-scale instances).
-- Sockets that are disabled for the current mode/data type are still in `node.inputs` with the same name. The builder picks the **enabled** one. Set `data_type`/`mode` props first (the builder sets props before links).
-- `nt.interface.new_socket(...)` is the 4.0+ API (`ng.inputs.new` is gone).
-- Exporters see the **evaluated** mesh. Instances become glTF instancing (`export_gpu_instances`) or are realized on export.
+## Diagnose the data flow
+
+| Observation | Check |
+|---|---|
+| A mask changes after subdivision | A field evaluates in the consuming node's context. Capture it before changing topology or explicitly evaluate on the original domain. |
+| UVs or colors disappear | Store the intended attribute by name and domain. UVs belong on face corners. Verify the evaluated result and importer support. |
+| Instances jump when density changes | Use stable IDs and an exposed seed. Index alone changes when elements reorder. |
+| The graph consumes too much memory | Estimate generated elements before realization. Bound repeat counts, crop grids and isolate one branch at a time. |
+| A node input appears missing | Check the selected mode and enabled sockets. Compare and Random Value changed in 5.2. Import PLY outputs `Geometry` in 5.3. |
+| Sampled image values differ between builds | Check color space and compare with 5.3.1, which fixes the Geometry Nodes Image Texture color-space issue. |
+
+Use repeat zones for bounded iterations and simulation zones for previous-frame state. Pair input and output via `pairs`. Declare evolving values on the output with `repeat_items` or `state_items`. For temporal state, bake and reopen the cache. Use lists for explicit collections of values, bundles for grouped data, and SDF grids for volume operations when their resolution cost is justified. Verify supported node types with `--describe` before composing an unfamiliar graph.

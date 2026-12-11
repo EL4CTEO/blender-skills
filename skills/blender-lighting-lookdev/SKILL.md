@@ -1,52 +1,44 @@
 ---
 name: blender-lighting-lookdev
-description: Lighting, cameras and look-dev in Blender 5.3 - studio 3-point and product lighting, HDRI environments, sun/sky exteriors, interiors, light linking, physically based light units, camera focal lengths/composition/DOF, cyclorama backdrops, looping turntables for asset presentation. Use when presenting assets, setting up scenes for rendering, or judging materials under consistent light.
+description: Set up Blender studio lighting, HDRI environments, three-point rigs, product backdrops and looping turntables. Use to judge materials under controlled light or present a finished asset.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Lighting & Look-dev
+# Lighting and look development
 
-The execution model is in `blender-core`. Render settings are in `blender-rendering`. Full time-of-day, night and fog environments are in `blender-time-of-day`.
+Use a repeatable lighting setup for material comparisons. Decide whether the camera, asset or light should move. For a locked composition, portrait safe area or animated subject, use `blender-camera-framing`. For dawn, moonlight or fog, use `blender-time-of-day`.
 
-## One call: presentation scene
+## Build a presentation rig
+
+Set the final aspect ratio and pixel aspect **before** fitting the camera. Include the intended product pieces and omit the floor, construction meshes and backdrop.
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend product.blend --tool turntable -- --objects Housing Dial --rig studio --backdrop --frames 120 --lens 85 --save studio.blend
+python skills/blender-core/scripts/run_in_blender.py --blend studio.blend --tool render_batch -- --engine CYCLES --preset preview --frames 1,31,61,91 --out //review/angle_####
 ```
-scripts/turntable.py -- --objects Hero --rig studio --backdrop --frames 120 --lens 85
-scripts/turntable.py -- --objects Hero --rig both --hdri //hdri/studio_small_09_2k.exr --hdri-strength 0.8
-```
-This builds a camera framed to the bounding sphere (on the narrower frame axis), a key/fill/rim area-light rig scaled to the asset, an optional 18%-grey cyclorama, and a pivot that orbits camera + lights + backdrop in a seamless loop. **The asset itself isn't modified.** Everything lives in the `LD_Lookdev` collection, and re-running replaces it. Set the render resolution **before** running, because framing depends on the aspect ratio.
 
-## Lighting recipes
-| Situation | Setup |
-|---|---|
-| Asset / product review | 3-point: key 45° side, 30–40° up; fill opposite at ⅓ power and lower; rim behind for silhouette. Large soft area lights (size ≈ object), neutral grey backdrop, Khronos PBR Neutral view |
-| Reflective product (metal, glass, car paint) | large softboxes/strip lights *reflected* in the surface, plus a black/white gradient environment. Shape the reflections, not the illumination |
-| Exterior day | Sun light (angle 0.5° for sharp, 2–5° for softer) + sky (`ShaderNodeTexSky`, `sky_type` `MULTIPLE_SCATTERING`/`SINGLE_SCATTERING`; 5.x replaced "Nishita"; `PREETHAM`/`HOSEK_WILKIE` legacy) with `sun_elevation`/`sun_rotation` matching the Sun light (5.3: `sun_disc` now emits light, so turn it off when a Sun lamp is the sun), or an HDRI of the matching time of day |
-| Interior | HDRI/sky through the windows + portal area lights in the openings, bounces ≥ 4, then practical lights (lamps) at real wattage |
-| Character / portrait | soft key from above-front, a reflector-like fill, rim or hair light, an eye catchlight. 85–135 mm lens |
-| Stylized / game screenshot | match the engine: one directional + ambient/HDRI, no fancy GI, so it looks like it will in-game |
-- **HDRI**: Poly Haven (CC0) via the blender-mcp `search_assets`/`import_asset`, or `ShaderNodeTexEnvironment` + Mapping (Z rotation aligns the sun). Strength 0.5–1.5. Clamp sun hotspots if they cause fireflies.
-- **Light linking** (4.0+, Cycles + EEVEE): set `light_obj.light_linking.receiver_collection` / `blocker_collection` (on the light **object**) to light only what you choose, like a hero rim that doesn't touch the backdrop. Portals: `light.cycles.is_portal = True` on area lights in window openings.
-- **Units**: point/spot/area in Watts (a 60 W bulb ≈ point light 40–60 W in Blender), sun in W/m² (irradiance; 1000 ≈ physical midday, but use 3–10 with AgX for natural results), emission strength ≈ W/m². Keep lights physically plausible and control the overall image with exposure.
-- **Shadows**: light size controls softness. A bigger, closer light is softer. Contact shadows should exist where objects touch, so check that nothing floats (`blender-asset-qa` `ground_z`).
+The rig fits a bounding sphere, installs a separate World and adds a camera, lights and optional curved backdrop to `LD_Lookdev`. It sets the camera and frame range and replaces its own generated objects on rerun. Inspect existing scene lights, which still contribute. `--rig hdri` or `--rig both` needs a valid `--hdri` path. For a single view use `--frames 1`.
 
-## Camera rules
-- Focal length: 24–35 mm environments/interiors (keep verticals straight: camera level, or shift instead of tilting), 50 mm natural, **85–135 mm products and portraits** (no distortion), 200 mm+ compressed telephoto.
-- Composition: rule of thirds / centered symmetric for products, horizon off-center, leading lines, headroom. Show the silhouette (3/4 view at slight elevation 10–25°).
-- DOF (`cam.data.dof.use_dof`, `focus_object`, `aperture_fstop`): f/2.8–5.6 for products at real scale. DOF depends on scale, so a wrong scene scale ruins it.
-- Clip start/end tight around the subject (the script does this), which avoids precision artifacts.
-- Sensor fit AUTO uses the larger axis. Portrait renders need framing on the width.
+The pivot orbits the camera, lights and backdrop around the stationary asset. The full turn completes at N+1. Render 1 through N for a loop without the duplicate endpoint. For a rotating object under **fixed** lighting, use a separate turntable parent for the asset and keep lights and camera independent.
 
-## Look-dev procedure (material approval)
-1. Neutral setup: `--rig studio` or a neutral HDRI, grey backdrop, Khronos PBR Neutral or AgX (pick one and keep it).
-2. Add a calibration chart object if needed (a grey 18% sphere, a chrome sphere, a Macbeth chart) next to the asset.
-3. Turntable at 24–30 fps, 120–240 frames, 85 mm. Render previews with `render_batch.py --preset preview --format MP4`.
-4. Check the materials under 2–3 different HDRIs. A good PBR material holds up in all of them (`blender-pbr-materials` sanity checks).
+## Shape the light
 
-## Gotchas
-- World lighting is invisible if `world.node_tree` has no Background → World Output link (the script ensures one).
-- EEVEE needs `use_raytracing` for good reflections. Light probes (Volume/Sphere/Plane) still help static GI in interiors.
-- Area lights that are too small and bright make fireflies in Cycles. Increase the size, decrease the power.
-- A turntable that rotates the **asset** changes its transforms and animation data, which is why this rig orbits the camera instead.
+| Objective | First setup | Evidence to inspect |
+|---|---|---|
+| Neutral material approval | Broad soft key above and to one side, weaker fill, narrow backlight | Read the material under a moving highlight, including seams and roughness. |
+| Polished metal or glass | Large reflection panels and dark cards, then a soft environment | Deliberate bright and dark contours describe curvature. Inspect black edges and clipped strips. |
+| Interior | Start from openings and practical light positions. Add indirect bounce deliberately. | Check contact shadows, corner brightness and color spill at matched exposure. |
+| Exterior | Align Sun and sky direction. In 5.3 disable sky `sun_disc` when a separate lamp supplies that direct light. | Check for doubled shadows or washed-out contrast. |
+| Character | Broad key, gentle fill, hair separation and an eye catchlight | Check eyes, hairline, skin and shadow softness against the background. |
+
+Choose emitter size from highlight shape and shadow softness. A larger area light closer to the subject gives a broader reflection. Do not equate an electrical bulb rating with emitted radiant power. For HDRI rotation use a Mapping node before the Environment Texture. Check the World Surface link. Where light linking is needed, inspect the light object's `light_linking.receiver_collection` and `blocker_collection`.
+
+## Camera and review
+
+- A longer lens with a greater camera distance flattens perspective for the same crop. A short lens close to a product exaggerates the nearest edge. Start around 50–85 mm for a neutral product shot and adjust using the silhouette.
+- Set focus on the important surface. Compare a sharp render with the depth-of-field version, especially around branding, transparent edges and small fasteners. Confirm scene scale first.
+- Keep the display transform consistent across variants. Add a neutral gray and reflective reference when comparing material response. Review a dark and a bright environment for assets that must work in both.
+- Read `camera`, `distance`, `lights`, `pivot` and `frames`. Inspect the actual preview frames at their delivery aspect ratio. Check contact with the floor, clipping, backdrop edges, reflected light shapes and changes at the loop seam.

@@ -7,15 +7,22 @@ WSL2 + Windows Blender. On WSL2, WSL paths passed to a Windows blender.exe are
 converted with wslpath.
 
 Usage:
+  python run_in_blender.py --list
+  python run_in_blender.py --empty --tool splat -- --file scan.spz --save scan.blend
+  python run_in_blender.py --tool qa_check -- --help
+  python run_in_blender.py --blend FILE --tool qa_check --require-pass -- --objects Chair
   python run_in_blender.py [--blend FILE] [--user-prefs] SCRIPT.py [-- script args]
   python run_in_blender.py --expr "import bpy; print(bpy.app.version_string)"
   python run_in_blender.py --which          # print the Blender path it would use
-Exit code: 0 ok, 1 script error, 2 Blender not found.
+Exit codes: 0 ran, 1 execution failed, 2 invalid request or Blender unavailable,
+3 --require-pass was requested and the last result did not have pass=true.
 """
 import argparse
+from collections import deque
 import glob
 import json
 import os
+from pathlib import Path
 import platform
 import re
 import shutil
@@ -23,6 +30,20 @@ import subprocess
 import sys
 
 MARK = "@@JSON@@"
+
+
+def catalog():
+    """Only discover installed siblings. Keep symlinked partial installs scoped to their root."""
+    root = Path(__file__).absolute().parents[2]
+    tools = {}
+    for path in sorted(root.glob("blender-*/scripts/*.py")):
+        if path.name.startswith("_") or path.stem in {"run_in_blender", "track_camera"}:
+            continue
+        if (path.parents[1] / "SKILL.md").is_file():
+            if path.stem in tools:
+                raise ValueError(f"ambiguous tool {path.stem}: use a script path")
+            tools[path.stem] = path
+    return tools
 
 
 def _ver(path):
@@ -170,7 +191,7 @@ def convert_rest_paths(rest, exe):
         "--filepath", "--output-path", "--save-as",
         "--save-to", "--script", "--audio", "--hdri", "--image", "--spec",
         "--heightmap", "--export-heightmap", "--export-splat", "--export-points",
-        "--curvature-map", "--ao-map", "--map",
+        "--curvature-map", "--ao-map", "--map", "--file", "--plate", "--source-dir",
     }
     list_flags = {"--in", "--clips", "--textures"}
     value_flags = path_flags | list_flags
@@ -198,18 +219,43 @@ def convert_rest_paths(rest, exe):
     return out
 
 
-def main():
-    argv = sys.argv[1:]
-    end = argv.index("--") if "--" in argv else len(argv)
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1], allow_abbrev=False)
-    parser.add_argument("--blend", metavar="FILE")
+def argument_parser():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
+    scene = parser.add_mutually_exclusive_group()
+    scene.add_argument("--blend", metavar="FILE")
+    scene.add_argument("--empty", action="store_true", help="start without the factory cube, camera or light")
     parser.add_argument("--user-prefs", action="store_true")
+    parser.add_argument("--require-pass", action="store_true", help="exit 3 unless the final check returns pass=true")
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--list", action="store_true", help="list installed headless tools without launching Blender")
+    mode.add_argument("--tool", metavar="NAME", help="run an installed tool by name (use -- --help for JSON options)")
     mode.add_argument("--which", action="store_true", help="print the Blender executable path")
     mode.add_argument("--expr", help="run a Python expression")
     mode.add_argument("script", metavar="SCRIPT.py", nargs="?", help="skill script to run")
+    return parser
+
+
+def main():
+    argv = sys.argv[1:]
+    end = argv.index("--") if "--" in argv else len(argv)
+    parser = argument_parser()
     args = parser.parse_args(argv[:end])
+    if args.empty and args.user_prefs:
+        parser.error("--empty uses factory settings and cannot be combined with --user-prefs")
     rest = [unmangle(arg) for arg in argv[end + 1:]]
+    if args.list or args.tool is not None:
+        try:
+            tools = catalog()
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}))
+            return 2
+        if args.list:
+            print(json.dumps({"ok": True, "tools": {name: p.parents[1].name for name, p in tools.items()}}))
+            return 0
+        if args.tool not in tools:
+            print(json.dumps({"ok": False, "error": f"Unknown headless tool {args.tool!r}. Check --list."}))
+            return 2
+        args.script = str(tools[args.tool])
     exe = find_blender()
     if not exe:
         print(json.dumps({"ok": False, "error": "Blender not found; set BLENDER_EXE"}))
@@ -223,27 +269,61 @@ def main():
     if args.blend:
         cmd.append(to_windows_path(unmangle(args.blend), exe))
     cmd += ["--python-exit-code", "1"]
+    if args.empty:
+        cmd += ["--python-expr", "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True)"]
     if args.expr is not None:
         cmd += ["--python-expr", args.expr]
     else:
         cmd += ["-P", to_windows_path(unmangle(args.script), exe)]
     cmd += ["--"] + convert_rest_paths(rest, exe)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        # Keep a bounded diagnostic tail and forward each completed record immediately.
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              encoding="utf-8", errors="replace") as process:
+            return _forward(process, args)
     except OSError as exc:
-        print(json.dumps({"ok": False, "error": f"Could not start Blender: {exc}"}))
+        print(json.dumps({"ok": False, "error": f"Blender process error: {exc}"}))
         return 2
-    out = [ln[len(MARK):] for ln in p.stdout.splitlines() if ln.startswith(MARK)]
-    if out:
-        print("\n".join(out))
-    elif args.expr is not None:
-        # free-form expression: show stdout minus Blender banner noise
-        noise = ("Blender ", "Read prefs", "Read blend", "Blender quit", "Color management")
-        print("\n".join(ln for ln in p.stdout.splitlines() if ln and not ln.startswith(noise)))
-    if p.returncode != 0 and not out:
-        tail = (p.stderr or p.stdout).strip().splitlines()[-15:]
-        print(json.dumps({"ok": False, "returncode": p.returncode, "log_tail": tail}))
-    return 0 if p.returncode == 0 else 1
+
+
+def _forward(process, args):
+    tail = deque(maxlen=15)
+    free_text = [] if args.expr is not None else None
+    noise = ("Blender ", "Read prefs", "Read blend", "Blender quit", "Color management")
+    last = None
+    failed = False
+    for raw in process.stdout:
+        line = raw.rstrip("\r\n")
+        if not line.startswith(MARK):
+            if line:
+                tail.append(line[-1000:])
+                if free_text is not None and not line.startswith(noise):
+                    free_text.append(line)
+            continue
+        payload = line[len(MARK):]
+        try:
+            last = json.loads(payload)
+            if not isinstance(last, dict):
+                raise ValueError("expected an object")
+        except ValueError:
+            last = {"ok": False, "error": "Expected a JSON object after @@JSON@@", "line": payload[:200]}
+            payload = json.dumps(last)
+        failed |= last.get("ok") is False
+        print(payload, flush=True)
+    code = process.wait()
+    if free_text is not None and last is None:
+        print("\n".join(free_text))
+    if code and (last is None or last.get("ok") is not False):
+        print(json.dumps({"ok": False, "returncode": code, "log_tail": list(tail)}))
+    if code or failed:
+        return 1
+    if last is None and args.expr is None:
+        print(json.dumps({"ok": False, "error": "Script emitted no @@JSON@@ result",
+                          "log_tail": list(tail)[-8:]}))
+        return 1
+    if args.require_pass and (not last or last.get("pass") is not True):
+        return 3
+    return 0
 
 
 if __name__ == "__main__":

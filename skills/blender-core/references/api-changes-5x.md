@@ -1,6 +1,28 @@
-# bpy migration: 4.x → 5.3 (what LLM memory / old tutorials get wrong)
+# bpy migration from 4.x to 5.3
 
-Each row was verified against Blender 5.2.3; the 5.3 section against 5.3.0. Format: **old → new** (version).
+## Blender 5.3.1
+
+The [corrective release](https://developer.blender.org/docs/release_notes/5.3/corrective_releases/#blender-531) shipped on 8 December 2026. Comparing 5.3.0 (`02f0899d78e3`) with 5.3.1 (`6dba84d904e6`) found no API rename needed by these tools. Both builds expose the 5.3 API below. Recheck the affected **outputs** when upgrading a project.
+
+| Affected work | Check a representative file |
+|---|---|
+| Geometry Nodes | Inspect Image Texture color space and compare field values or displacement against the source map (#166995). Reprofile Sample Nearest Surface (#166444). |
+| Shading and rendering | Check lighting node links after reopening. Compare consecutive Cycles frames with persistent data (#166795) and light contribution inside volumes (#166498). |
+| Animation and faces | Prefer 5.3.1 before converting rotations on an empty action (#167287) or applying driven shape keys to Basis (#166663). Preserve a copy and compare poses or morphs. |
+| Export and editorial | Repeat FBX re-import checks (#166260). Re-evaluate tracked footage after changing tracking settings (#165314) and check scene-strip view-layer bindings. |
+
+Use the [5.3 Python changes](https://developer.blender.org/docs/release_notes/5.3/python_api/) for feature migrations. Inspect the running build with `env_report`. On 5.2 prefer capability checks such as `hasattr(scene, "compositor_effects")`.
+
+### A measured difference in Geometry Nodes
+
+The regression fixture stores 128/255 in a PNG and samples red through Image Texture into a point color attribute. With Blender's factory color configuration, the observed values are
+
+| Input role | 5.2.5 LTS | 5.3.0 | 5.3.1 |
+|---|---:|---:|---:|
+| sRGB color | 0.216 | 0.502 | 0.216 |
+| Non-Color data | 0.502 | 0.502 | 0.502 |
+
+Use Non-Color for masks, heights and numeric data. For color, remove any manual workaround for the 5.3.0 bug only after comparing an evaluated sample. Inspect the attribute after the node. Reading `image.pixels` alone does not measure what the graph consumed.
 
 ## Core / properties
 | Old | New |
@@ -40,7 +62,7 @@ Each row was verified against Blender 5.2.3; the 5.3 section against 5.3.0. Form
 | `scene.node_tree`, `scene.use_nodes = True` | `scene.compositing_node_group = bpy.data.node_groups.new(n, "CompositorNodeTree")` (5.0) |
 | `material.use_nodes = True` | deprecated (5.0). New materials already have Principled + Output. Same for `world.use_nodes` |
 | File Output `base_path`, `file_slots`, `layer_slots` | `directory`, `file_name`, `file_output_items` (5.0) |
-| `CompositorNodeGamma`, `...MixRGB`, etc. | shader-node equivalents (`ShaderNodeGamma`, `ShaderNodeMix`) (5.0) |
+| `CompositorNodeMixRGB` | `ShaderNodeMix` with `data_type = "RGBA"` in the compositor. Check the enabled inputs and output after changing type. |
 | Color node output "RGBA" | "Color" (5.0) |
 | Principled `Subsurface`, `Specular`, `Transmission`, `Coat`/`Clearcoat`, `Sheen`, `Emission` | `Subsurface Weight`, `Specular IOR Level`, `Transmission Weight`, `Coat Weight`, `Sheen Weight`, `Emission Color` (4.0) |
 | — | Principled `Thin Wall` input (5.2); `Diffuse Roughness`, `Thin Film Thickness/IOR` (4.2–4.3) |
@@ -85,10 +107,10 @@ Each row was verified against Blender 5.2.3; the 5.3 section against 5.3.0. Form
 | `PreferencesFilePaths.active_asset_library` index == `asset_libraries` index | offset: list starts with "All Libraries", "Essentials" (5.2) |
 | log output format | changed (5.0). Don't regex-parse the render progress |
 
-## 5.3 changes (verified on 5.3.0)
+## 5.3 changes
 | Old | New |
 |---|---|
-| one compositor tree per scene | effects stack `scene.compositor_effects` (`SceneCompositorEffect.node_group`, `enable_for_render`). `scene.compositing_node_group` still works: it gets/sets the **active** effect's group and creates one if none exists |
+| one compositor tree per scene | Use `fx = scene.compositor_effects.new("Grade")` and set `fx.node_group`. Group Input consumes the previous effect. The deprecated `scene.compositing_node_group` can replace the **active** effect's group. |
 | GN Import PLY output `Mesh` | `Geometry` (point cloud for Gaussian-splat PLYs, mesh otherwise). New `GeometryNodeImportSPZ`, `bpy.ops.wm.spz_import` |
 | — | `PointCloud.type` = `POINTS` / `GAUSSIAN_SPLAT` (attributes `scale`, `rotation`, `radiance:base`, `radiance:sh_N`) |
 | glTF export `export_image_add_webp`, `export_image_webp_fallback` | `export_image_add_compressed_images` + `export_compressed_images_type` (`WEBP`/`KTX2`) + `export_compressed_images_fallback` |

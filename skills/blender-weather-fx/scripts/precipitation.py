@@ -101,6 +101,7 @@ def _iface(nt, name, kind, default=None, io="INPUT", **kw):
 
 def build_tree(name, kind):
     nt = bpy.data.node_groups.get(name) or bpy.data.node_groups.new(name, "GeometryNodeTree")
+    bx.tag(nt, "precipitation")
     nt.nodes.clear()
     nt.interface.clear()
     nt.is_modifier = True
@@ -121,41 +122,44 @@ def build_tree(name, kind):
     t = _T(nt)
     gi = t.n("NodeGroupInput")
     go = t.n("NodeGroupOutput")
-    I = lambda k: t.out(gi, k)  # noqa: E731
+
+    def socket(key):
+        return t.out(gi, key)
+
     idx = t.out(t.n("GeometryNodeInputIndex"))
     two_pi = 2 * math.pi
 
     # Lifetime loop: each particle lives `Lives` times per loop. Life k of a loop always reuses the
     # same random start, so frame Start+Loop == frame Start exactly, at the true speed.
     tm = t.n("GeometryNodeInputSceneTime")
-    loop_t = t.math("DIVIDE", t.math("SUBTRACT", t.out(tm, "Frame"), I("Start Frame")), I("Loop Frames"))
-    phase0 = t.out(t.n("FunctionNodeRandomValue", {"Min": 0.0, "Max": 1.0, "ID": idx, "Seed": I("Seed")},
+    loop_t = t.math("DIVIDE", t.math("SUBTRACT", t.out(tm, "Frame"), socket("Start Frame")), socket("Loop Frames"))
+    phase0 = t.out(t.n("FunctionNodeRandomValue", {"Min": 0.0, "Max": 1.0, "ID": idx, "Seed": socket("Seed")},
                        data_type="FLOAT"))
-    tl = t.math("MULTIPLY_ADD", loop_t, I("Lives"), phase0)
-    life = t.math("FLOORED_MODULO", t.math("FLOOR", tl), I("Lives"))
+    tl = t.math("MULTIPLY_ADD", loop_t, socket("Lives"), phase0)
+    life = t.math("FLOORED_MODULO", t.math("FLOOR", tl), socket("Lives"))
     f = t.math("FRACT", tl)
     lid = t.math("MULTIPLY_ADD", idx, 64.0, life)  # per-life random stream
 
     def rnd(off, lo=0.0, hi=1.0):
-        seed = t.math("ADD", I("Seed"), float(off))
+        seed = t.math("ADD", socket("Seed"), float(off))
         return t.out(t.n("FunctionNodeRandomValue", {"Min": lo, "Max": hi, "ID": lid, "Seed": seed},
                          data_type="FLOAT"))
 
-    size = t.n("ShaderNodeSeparateXYZ", {0: I("Size")})
+    size = t.n("ShaderNodeSeparateXYZ", {0: socket("Size")})
     sx, sy, sz = t.out(size, "X"), t.out(size, "Y"), t.out(size, "Z")
-    sign = I("Gravity Sign")
+    sign = socket("Gravity Sign")
     # direction of travel: wind/speed horizontally, gravity sign vertically
-    wdir = t.vmath("SCALE", I("Wind"), scale=t.math("DIVIDE", 1.0, I("Speed")))
+    wdir = t.vmath("SCALE", socket("Wind"), scale=t.math("DIVIDE", 1.0, socket("Speed")))
     direc = t.vmath("NORMALIZE", t.vmath("ADD", wdir, t.out(t.n("ShaderNodeCombineXYZ", {"Z": sign}))))
-    speed = t.vmath("LENGTH", t.vmath("ADD", I("Wind"), t.out(t.n("ShaderNodeCombineXYZ", {"Z": I("Speed")}))))
-    life_s = t.math("DIVIDE", t.math("DIVIDE", I("Loop Frames"), I("FPS")), I("Lives"))
+    speed = t.vmath("LENGTH", t.vmath("ADD", socket("Wind"), t.out(t.n("ShaderNodeCombineXYZ", {"Z": socket("Speed")}))))
+    life_s = t.math("DIVIDE", t.math("DIVIDE", socket("Loop Frames"), socket("FPS")), socket("Lives"))
     length = t.math("MULTIPLY", speed, life_s)  # distance covered in one life
     start = t.out(t.n("ShaderNodeCombineXYZ", {
         "X": t.math("MULTIPLY", t.math("SUBTRACT", rnd(1), 0.5), sx),
         "Y": t.math("MULTIPLY", t.math("SUBTRACT", rnd(2), 0.5), sy),
         "Z": t.math("MULTIPLY", rnd(3), sz)}))
     # ground: first hit along this life's path (collection geometry relative to this object)
-    coll = t.n("GeometryNodeCollectionInfo", {"Collection": I("Ground")}, transform_space="RELATIVE")
+    coll = t.n("GeometryNodeCollectionInfo", {"Collection": socket("Ground")}, transform_space="RELATIVE")
     real = t.n("GeometryNodeRealizeInstances", {"Geometry": t.out(coll)})
     ray = t.n("GeometryNodeRaycast", {"Target Geometry": t.out(real), "Source Position": start,
                                       "Ray Direction": direc, "Ray Length": length}, data_type="FLOAT")
@@ -168,55 +172,55 @@ def build_tree(name, kind):
     # sway (snow/dust/ash/embers): two sines per life
     swx = t.math("SINE", t.math("MULTIPLY", t.math("MULTIPLY_ADD", f, 2.0, rnd(5)), two_pi))
     swy = t.math("COSINE", t.math("MULTIPLY", t.math("MULTIPLY_ADD", f, 1.5, rnd(6)), two_pi))
-    sway = t.vmath("SCALE", t.out(t.n("ShaderNodeCombineXYZ", {"X": swx, "Y": swy})), scale=I("Sway"))
+    sway = t.vmath("SCALE", t.out(t.n("ShaderNodeCombineXYZ", {"X": swx, "Y": swy})), scale=socket("Sway"))
     pos = t.vmath("ADD", pos, sway)
     alive = t.math("LESS_THAN", travel, hit_d)
     # keep a clear zone around the camera: particles closer than ~1.5 m render as huge blobs
-    cam = t.n("GeometryNodeObjectInfo", {"Object": I("Camera")}, transform_space="RELATIVE")
-    near = t.math("GREATER_THAN", t.vmath("DISTANCE", pos, t.out(cam, "Location")), I("Near Clear"))
+    cam = t.n("GeometryNodeObjectInfo", {"Object": socket("Camera")}, transform_space="RELATIVE")
+    near = t.math("GREATER_THAN", t.vmath("DISTANCE", pos, t.out(cam, "Location")), socket("Near Clear"))
     alive = t.math("MULTIPLY", alive, near)
     # fade in/out over the first/last 10% of a life: no popping
     fade = t.math("MINIMUM", t.math("MINIMUM", t.math("MULTIPLY", f, 10.0),
                                     t.math("MULTIPLY", t.math("SUBTRACT", 1.0, f), 10.0)), 1.0)
 
     # full count in renders, a fraction in the viewport (keeps scenes interactive)
-    vp_count = t.math("MULTIPLY", I("Count"), I("Viewport Fraction"))
+    vp_count = t.math("MULTIPLY", socket("Count"), socket("Viewport Fraction"))
     count = t.out(t.n("GeometryNodeSwitch", {"Switch": t.out(t.n("GeometryNodeIsViewport")),
-                                             "False": I("Count"), "True": vp_count}, input_type="INT"))
+                                             "False": socket("Count"), "True": vp_count}, input_type="INT"))
     pts = t.n("GeometryNodePoints", {"Count": count, "Position": pos})
     # particle mesh: rain = thin 3-sided streak along travel, others = small blobs/flakes
     if kind == "rain":
         drop = t.n("GeometryNodeMeshCone", {"Vertices": 3, "Radius Top": 0.0,
-                                            "Radius Bottom": I("Particle Size"), "Depth": I("Streak Length")},
+                                            "Radius Bottom": socket("Particle Size"), "Depth": socket("Streak Length")},
                    fill_type="NONE")
         rot = t.out(t.n("FunctionNodeAlignRotationToVector", {"Vector": direc}, axis="Z"))
         scale = t.out(t.n("ShaderNodeCombineXYZ", {"X": fade, "Y": fade, "Z": t.math("MULTIPLY", fade, rnd(7, 0.7, 1.3))}))
     else:
         if kind == "ash":
-            drop = t.n("GeometryNodeMeshGrid", {"Size X": I("Particle Size"), "Size Y": I("Particle Size"),
+            drop = t.n("GeometryNodeMeshGrid", {"Size X": socket("Particle Size"), "Size Y": socket("Particle Size"),
                                                 "Vertices X": 2, "Vertices Y": 2})
         else:
-            drop = t.n("GeometryNodeMeshIcoSphere", {"Radius": I("Particle Size"), "Subdivisions": 1})
-        eul = t.n("FunctionNodeRandomValue", {"ID": idx, "Seed": I("Seed"), "Min": (0, 0, 0),
+            drop = t.n("GeometryNodeMeshIcoSphere", {"Radius": socket("Particle Size"), "Subdivisions": 1})
+        eul = t.n("FunctionNodeRandomValue", {"ID": idx, "Seed": socket("Seed"), "Min": (0, 0, 0),
                                               "Max": (6.283, 6.283, 6.283)}, data_type="FLOAT_VECTOR")
         rot = t.out(t.n("FunctionNodeEulerToRotation", {"Euler": t.out(eul)}))
         s = t.math("MULTIPLY", fade, rnd(7, 0.5, 1.5))
         scale = t.out(t.n("ShaderNodeCombineXYZ", {"X": s, "Y": s, "Z": s}))
-    mat_drop = t.n("GeometryNodeSetMaterial", {"Geometry": t.out(drop), "Material": I("Material")})
+    mat_drop = t.n("GeometryNodeSetMaterial", {"Geometry": t.out(drop), "Material": socket("Material")})
     inst = t.n("GeometryNodeInstanceOnPoints", {"Points": t.out(pts), "Selection": alive,
                                                 "Instance": t.out(mat_drop), "Rotation": rot, "Scale": scale})
     result = t.out(inst)
     if kind == "rain":  # splash crown at the impact point right after the hit
-        win = t.math("DIVIDE", I("Splash Time"), life_s)  # splash duration as a fraction of a life
+        win = t.math("DIVIDE", socket("Splash Time"), life_s)  # splash duration as a fraction of a life
         since = t.math("SUBTRACT", f, t.math("DIVIDE", hit_d, length))
         on = t.math("MULTIPLY", t.math("MULTIPLY", hit, t.math("LESS_THAN", since, win)),
-                    t.math("MULTIPLY", t.math("GREATER_THAN", since, 0.0), I("Splash")))
+                    t.math("MULTIPLY", t.math("GREATER_THAN", since, 0.0), socket("Splash")))
         grow = t.math("DIVIDE", since, win)
         hit_pos = t.out(ray, "Hit Position")
         spts = t.n("GeometryNodePoints", {"Count": count, "Position": hit_pos})
         crown = t.n("GeometryNodeMeshCone", {"Vertices": 8, "Radius Top": 0.03, "Radius Bottom": 0.006,
                                              "Depth": 0.02}, fill_type="NONE")
-        cmat = t.n("GeometryNodeSetMaterial", {"Geometry": t.out(crown), "Material": I("Material")})
+        cmat = t.n("GeometryNodeSetMaterial", {"Geometry": t.out(crown), "Material": socket("Material")})
         up = t.out(t.n("FunctionNodeAlignRotationToVector", {"Vector": t.out(ray, "Hit Normal")}, axis="Z"))
         g = t.math("MULTIPLY_ADD", grow, 0.8, 0.2)
         cs = t.out(t.n("ShaderNodeCombineXYZ", {"X": g, "Y": g, "Z": t.math("SUBTRACT", 1.0, grow)}))
@@ -233,6 +237,7 @@ def build_tree(name, kind):
 def _material(kind):
     name = PREFIX + "M_" + kind.capitalize()
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    bx.tag(mat, "precipitation")
     b = bx.node(mat.node_tree, "BSDF_PRINCIPLED")
     vals = {
         "rain": {"Base Color": (0.8, 0.85, 0.9, 1), "Roughness": 0.05, "IOR": 1.33,
@@ -251,7 +256,7 @@ def _material(kind):
 def _camera_box(cam, distance, lo_z, frames):
     """World AABB of the camera's near frustum (0..distance) over the frame range."""
     sc = bpy.context.scene
-    keep = sc.frame_current
+    keep, subframe = sc.frame_current, sc.frame_subframe
     pts = []
     step = max(1, (frames[1] - frames[0]) // 8)
     half = math.atan(cam.data.sensor_width / 2 / cam.data.lens)  # sensor fit AUTO: larger axis
@@ -263,7 +268,7 @@ def _camera_box(cam, distance, lo_z, frames):
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     pts.append(m @ Vector((sx * w, sy * w, -d)))
-    sc.frame_set(keep)
+    sc.frame_set(keep, subframe=subframe)
     a = Vector((min(p.x for p in pts), min(p.y for p in pts), lo_z))
     top = min(max(max(p.z for p in pts) + 2.0, lo_z + 6), lo_z + 15)  # rain above ~15 m reads as haze
     b = Vector((max(p.x for p in pts), max(p.y for p in pts), top))
@@ -301,22 +306,29 @@ def run(type="rain", intensity="moderate", density=None, wind=(0.0, 0.0), ground
     eff_speed = math.hypot(speed, w.length)
     shutter = 0.5 / fps  # 180-degree shutter: what a camera smears a drop into
     name = PREFIX + type.capitalize()
+    for storage, key in ((bpy.data.objects, name), (bpy.data.node_groups, name),
+                         (bpy.data.materials, PREFIX + "M_" + type.capitalize()),
+                         (bpy.data.collections, name + "_Ground")):
+        existing = storage.get(key)
+        if existing and not bx.owns(existing, "precipitation"):
+            raise ValueError(f"{key} is not a generated weather asset. Rename it before creating precipitation")
     nt = build_tree(name, "rain" if type == "rain" else type)
     ob = bpy.data.objects.get(name)
     if ob is None:
-        ob = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+        ob = bx.tag(bpy.data.objects.new(name, bpy.data.meshes.new(name)), "precipitation")
         col = bpy.data.collections.get("ENV_Weather") or bpy.data.collections.new("ENV_Weather")
         if col.name not in sc.collection.children:
             sc.collection.children.link(col)
         col.objects.link(ob)
     ob.location = (a.x + size.x / 2, a.y + size.y / 2, a.z)
-    for m in [m for m in ob.modifiers if m.type == "NODES"]:
+    for m in [m for m in ob.modifiers if m.type == "NODES" and m.node_group == nt]:
         ob.modifiers.remove(m)
     mod = ob.modifiers.new(name, "NODES")
     mod.node_group = nt
     gcol = None
     if grounds:
         gcol = bpy.data.collections.get(name + "_Ground") or bpy.data.collections.new(name + "_Ground")
+        bx.tag(gcol, "precipitation")
         for o in list(gcol.objects):
             gcol.objects.unlink(o)
         for o in grounds:

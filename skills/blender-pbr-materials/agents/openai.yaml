@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender PBR Materials"
+  short_description: "Build and verify Principled texture networks"
+  default_prompt: "Use $blender-pbr-materials to build a Principled material from these textures and verify each channel and color space."

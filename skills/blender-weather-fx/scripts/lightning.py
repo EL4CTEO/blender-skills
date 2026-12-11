@@ -22,19 +22,6 @@ import _bpyx as bx  # noqa: E402
 PREFIX = "ENV_Storm_"
 
 
-def _clear():
-    for o in [o for o in bpy.data.objects if o.name.startswith(PREFIX)]:
-        data = o.data
-        bpy.data.objects.remove(o)
-        for coll in (bpy.data.lights, bpy.data.curves):
-            if data is not None and data.name in coll and coll[data.name].users == 0:
-                coll.remove(coll[data.name])
-                break
-    m = bpy.data.materials.get(PREFIX + "Bolt")
-    if m:
-        bpy.data.materials.remove(m)
-
-
 def _bolt_points(rng, top, bottom, depth=7, jag=0.12):
     """Midpoint displacement between top and bottom; returns a list of Vectors."""
     pts = [top, bottom]
@@ -60,7 +47,7 @@ def _curve(name, polylines, radii, mat, col):
             sp.points[i].co = (*p, 1.0)
             sp.points[i].radius = r * taper
     cu.materials.append(mat)
-    ob = bpy.data.objects.new(name, cu)
+    ob = bx.tag(bpy.data.objects.new(name, cu), "lightning")
     ob.visible_shadow = False
     col.objects.link(ob)
     return ob
@@ -94,7 +81,7 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
         span = max(sc.frame_end - sc.frame_start - 12, 1)
         starts = sorted(sc.frame_start + 4 + int(span * (i + rng.uniform(0.2, 0.8)) / flashes) for i in range(flashes))
     env = _envelope(rng, starts, strokes, fps)
-    _clear()
+    bx.clear_generated("lightning")
     col = bpy.data.collections.get("ENV_Weather") or bpy.data.collections.new("ENV_Weather")
     if col.name not in sc.collection.children:
         sc.collection.children.link(col)
@@ -110,11 +97,12 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
     else:
         strike = Vector((0, distance, 0))
     # flash light: diffuse cloud light from the strike direction
-    key = next((o for o in bpy.data.objects if o.name in ("ENV_Mood_Sun", "ENV_Mood_Moon")), None)
+    key = next((o for o in sc.objects if o.type == "LIGHT" and bx.owns(o, "scene_mood")
+                and o.data.type == "SUN"), None)
     base = max(key.data.energy * 2.5 if key else 2.0, 1.0) * strength
     ld = bpy.data.lights.new(PREFIX + "Flash", "SUN")
     ld.color, ld.angle = (0.78, 0.84, 1.0), math.radians(12)
-    lo = bpy.data.objects.new(PREFIX + "Flash", ld)
+    lo = bx.tag(bpy.data.objects.new(PREFIX + "Flash", ld), "lightning")
     to_strike = (strike + Vector((0, 0, height * 0.6))).normalized()
     lo.rotation_euler = (-to_strike).to_track_quat("-Z", "Y").to_euler()
     col.objects.link(lo)
@@ -128,7 +116,7 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
         res = {"ok": True, "flash_frames": starts, "keys": len(env), "light": lo.name,
                "peak_strength": round(base, 3), "strike": bx.r(list(strike), 1)}
         if bolt:
-            mat = bpy.data.materials.new(PREFIX + "Bolt")
+            mat = bx.tag(bpy.data.materials.new(PREFIX + "Bolt"), "lightning")
             nt = mat.node_tree
             nt.nodes.clear()
             em = nt.nodes.new("ShaderNodeEmission")

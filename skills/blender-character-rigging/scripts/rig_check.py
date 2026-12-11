@@ -118,8 +118,6 @@ def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
         if fix:
             from bind_mesh import cleanup
             cleanup(ob, limit=limit, clean=0.001)
-            for g in [g for g in ob.vertex_groups if g.name not in bones]:
-                ob.vertex_groups.remove(g)
         gi = {g.index: g.name for g in ob.vertex_groups}
         unw = over = unnorm = on_root = on_nondeform = 0
         for v in ob.data.vertices:
@@ -168,7 +166,7 @@ def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
         if on_root and profile == "roblox":
             errors.append(f"{ob.name}: {on_root} verts weighted to root (Roblox forbids)")
         if orphan_groups:
-            warnings.append(f"{ob.name}: vertex groups without bones {orphan_groups[:5]}")
+            warnings.append(f"{ob.name}: non-bone groups preserved (may be masks): {orphan_groups[:5]}")
         if asym:
             warnings.append(f"{ob.name}: ~{asym} sampled verts with asymmetric L/R weights (mirror weights?)")
     return {"ok": True, "pass": not errors, "errors": errors, "warnings": warnings,
@@ -178,7 +176,7 @@ def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
 if __name__ == "__main__":
     p = bx.parser(__doc__)
     p.add_argument("--armature", required=True)
-    p.add_argument("--meshes", nargs="*", default=None)
+    p.add_argument("--meshes", nargs="+", default=None)
     p.add_argument("--profile", default="game", choices=["game", "roblox", "unity", "unreal"])
     p.add_argument("--fix", action="store_true")
     p.add_argument("--limit", type=int, default=4)

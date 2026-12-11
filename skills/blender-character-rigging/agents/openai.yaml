@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Character Rigging"
+  short_description: "Build rigs and test skinning under stress"
+  default_prompt: "Use $blender-character-rigging to check this rig and show which joints need weight corrections in extreme poses."

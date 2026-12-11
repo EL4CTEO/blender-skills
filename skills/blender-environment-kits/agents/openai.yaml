@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Environment Kits"
+  short_description: "Build terrain, scatter assets and test kit seams"
+  default_prompt: "Use $blender-environment-kits to inspect the terrain and scatter density and verify that modular pieces meet cleanly."

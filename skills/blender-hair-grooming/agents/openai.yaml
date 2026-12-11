@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Hair & Fur"
+  short_description: "Groom curves or prepare hair cards for games"
+  default_prompt: "Use $blender-hair-grooming to review guide placement, density and silhouette for this groom from several angles."

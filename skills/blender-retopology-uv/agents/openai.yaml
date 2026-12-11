@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Retopology & UVs"
+  short_description: "Improve edge flow, UV packing and texel density"
+  default_prompt: "Use $blender-retopology-uv to review the topology and UV islands and measure the texel density of this asset."

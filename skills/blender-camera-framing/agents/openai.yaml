@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Camera Framing"
+  short_description: "Fit a shot or audit safe areas across motion"
+  default_prompt: "Use $blender-camera-framing to check the animated subject against the shot margins and identify the tightest frames."

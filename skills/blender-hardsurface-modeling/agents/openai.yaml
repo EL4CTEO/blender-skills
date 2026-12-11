@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Hard Surface"
+  short_description: "Model mechanical forms and fix shading seams"
+  default_prompt: "Use $blender-hardsurface-modeling to inspect bevels and surface shading on this prop and test a cleaner modifier stack on a copy."

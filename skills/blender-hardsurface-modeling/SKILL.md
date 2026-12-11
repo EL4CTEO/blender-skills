@@ -1,64 +1,57 @@
 ---
 name: blender-hardsurface-modeling
-description: Hard-surface and prop modeling in Blender 5.3 - blockout-to-detail flow, non-destructive modifier stacks (Mirror, Boolean Exact/Manifold, Bevel, Weighted Normal, Smooth by Angle), mid-poly vs subdivision vs high-to-low workflows, shading/custom normals, cylinder segment budgets, edge attributes from Python. Use for weapons, vehicles, props, architecture, mechanical parts.
+description: Model hard-surface props, furniture, vehicles and mechanical parts in Blender. Choose a bevel, boolean, subdivision and weighted normals stack, tune the silhouette and resolve pinching or shading seams.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Hard-Surface Modeling
+# Hard-surface modeling
 
-The execution model is in `blender-core`. Run `blender-asset-qa` after every modeling pass.
+Establish the dominant shapes from the front, side and three-quarter views at the intended viewing distance. Record at least one known dimension. Resolve proportions and contact points before cutting panels or adding fasteners.
 
-## Pick the workflow first
-| Workflow | When | Output |
-|---|---|---|
-| **Mid-poly** (bevel + weighted normals, no bake) | modern games, props seen up close, fast iteration | game mesh directly; tiling materials/trim sheets |
-| **High → low** (high via booleans+bevel or subd, low baked) | hero assets, unique textures, tight tri budgets | `_high` + `_low` → `blender-texture-baking` |
-| **Subdivision** (support loops/creases + Subsurf) | renders, product viz, film | smooth surfaces, edges held by loops/creases |
+| Surface and destination | Construction |
+|---|---|
+| Real-time, broad planes and crisp edge highlights | Editable booleans, bevels and weighted normals with tiled textures or trim strips |
+| Limited triangle budget, detailed close-up | Separate high and low meshes, matching silhouette and tangent-space bake |
+| Curved product, close camera | Subdivision with deliberate support loops and uninterrupted reflection lines |
 
-## Procedure
-1. **Blockout** at real scale (`ob.dimensions`) from primitives. Settle the silhouette and proportions before any detail. Check against references.
-2. **Apply scale** (`transform_apply(scale=True)`) before bevels, booleans or solidify, because modifier distances use object space.
-3. **Primary → secondary → tertiary** forms. Booleans for cuts and panels, then bevels. Small tertiary details go in normal maps/decals, or into the high-poly as "floaters" for baking.
-4. **UV the base mesh now** (mid-poly). Bevel/Boolean modifiers propagate UVs, but after bevels no edge is sharp enough to auto-seam. Then **build the stack** with `scripts/apply_stack.py -- --objects Body --preset midpoly --cutters Cut1 Cut2`. Order: Mirror → Booleans → Bevel → Weighted Normal → (Triangulate at export).
-5. **Shading check**: smooth shading + Weighted Normal (keep sharp). There must be no gradients across flat faces. View with a matcap or `look` in `solid` shading.
-6. **QA** with `blender-asset-qa`, then apply the stack only on an export copy (`--apply`), keeping the editable source.
+## Build on a working copy
 
-## Stack rules
-- **Booleans**: put cutters in a `Cutters` collection with display `WIRE` and `hide_render=True`. Solver: `EXACT` (robust default), `MANIFOLD` (much faster, but inputs must be closed manifold), `FLOAT` (legacy fast, fragile with coplanar faces). With many cutters, use `operand_type="COLLECTION"`.
-- Avoid coplanar boolean faces: extend cutters slightly past the surface. They also cause z-fighting.
-- **Bevel**: `limit_method="ANGLE"` (30°), or `"WEIGHT"` with a `bevel_weight_edge` attribute for hand-picked edges. Turn on `use_clamp_overlap`, `harden_normals=True`, `miter_outer="MITER_ARC"`. Width ≈ 0.5–2% of the part's size, kept consistent across the asset.
-- **Weighted Normal** after Bevel: `mode="FACE_AREA"`, `keep_sharp=True`, weight 50. Needs smooth faces (remove the `sharp_face` attribute or call `shade_smooth`).
-- **Smooth by Angle** (4.1+, replaces auto smooth): `bpy.ops.object.shade_auto_smooth(angle=rad)` adds a GN modifier, or `shade_smooth_by_angle` sets `sharp_edge` destructively.
-- **Mirror**: `use_clip=True`, `use_mirror_merge=True`. Model one half only at x ≥ 0.
-- **Subdivision**: hold edges with support loops (a loop 1–5% of the face width from the edge) or `crease_edge` (0–1). Turn on `use_limit_surface`. Don't use creases if the asset goes to an engine.
-- **Triangulate** only for export/baking (`keep_custom_normals=True`, `BEAUTY`). Triangulating the bake mesh and the export mesh identically keeps normal maps synced.
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend blockout.blend --tool apply_stack -- --objects Housing --preset midpoly --width 0.003 --segments 3 --cutters VentCut --solver EXACT --save detailed.blend
+```
 
-## Topology rules
-- **N-gons**: fine on flat, non-deforming faces in mid-poly/game meshes. Never use them on curved surfaces or anything that subdivides or deforms.
-- **Poles** (5+ edges) should sit on flat areas, never on a curvature peak or bevel.
-- **Cylinder segments by on-screen size**: small (bolts) 6–8, medium (handles) 12–16, large (barrels) 24–32, hero/close-up 48+. Use multiples of 4 or 8 so booleans/mirrors line up with existing loops.
-- **No long, thin triangles** across visible curved areas (shading and LOD artifacts).
-- **Panel lines**: inset + extrude in (mid-poly) or a boolean groove on the high-poly, then bake.
-- Spend density where the silhouette needs it, not on flat faces.
+Measure the narrowest gap and visible edge radius. `--width` is a modifier distance in local units. Apply scale on a suitable static copy, or account for it explicitly. The automatic width is about 1% of the largest dimension and can be excessive for thin parts. Match the light-catching radius across parts made by the same process.
 
-## Edge/face attributes from Python (4.0+ names)
+- `apply_stack` replaces its recorded modifiers. Existing Mirror or construction modifiers should already be in the desired order. It smooths the target faces, makes shared mesh data independent and sets cutters to wire display with render visibility and shadows off.
+- `midpoly` adds optional booleans, an angle-limited bevel with hardened normals, then Weighted Normal. `render` defaults to four bevel segments. `subd` uses a support bevel, two subdivision levels and Smooth by Angle. Use `--triangulate` when finalizing a bake or export copy.
+- `--apply` applies the newly built stack. Include all cutters and settings again. Check `applied` for skipped shape-key meshes and `stack` for what remains editable. Keep the live construction file.
+- For a mid-poly unwrap, mark seams on the base before bevels remove the large edge angles. Recheck new boolean faces after evaluation. A cutter's UVs can be unsuitable for a unique bake.
+
+## Control the result
+
+| Symptom | Inspect and correct |
+|---|---|
+| Cut disappears or leaves slivers | Intersect the surface decisively, avoid tangent faces and verify winding. Try `EXACT`. Use `MANIFOLD` on closed manifold operands. `FLOAT` is sensitive to coplanar faces. |
+| Bevel vanishes near a notch | Locate the shortest neighboring edge and the clamp-overlap limit. Move the cut, simplify a corner or reduce the radius. |
+| A flat panel has a gradient | Inspect smooth faces, sharp boundaries, weighted normals and the triangulated diagonal. Split a non-planar n-gon deliberately. |
+| Pinching under subdivision | Move poles off the highlight path. Space support loops evenly and transition density on flat sections. |
+| Round edges look faceted | Increase segments where the silhouette is visible. For a projected radius `r` pixels, radial error is `r × (1 − cos(π/n))` for an inscribed n-gon. Use that error at delivery size to choose the segment count. |
+
+For a selective bevel, set the modifier's `limit_method` to `WEIGHT`. Edge attributes in Object Mode use
+
 ```python
 me = ob.data
 bw = me.attributes.get("bevel_weight_edge") or me.attributes.new("bevel_weight_edge", "FLOAT", "EDGE")
-cr = me.attributes.get("crease_edge") or me.attributes.new("crease_edge", "FLOAT", "EDGE")
-sh = me.attributes.get("sharp_edge") or me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
-bw.data[edge_index].value = 1.0; sh.data[edge_index].value = True
-me.edges[edge_index].use_seam = True          # seams are still an edge property
+bw.data[edge_index].value = 1.0
+sharp = me.attributes.get("sharp_edge") or me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
+sharp.data[edge_index].value = True
+me.edges[edge_index].use_seam = True
+me.update()
 ```
-Select sharp edges by angle in bmesh: `e.calc_face_angle(0) > math.radians(30)`.
 
-## Gotchas
-- A bevel that looks blobby or flips usually means unapplied/non-uniform scale or overlapping geometry (turn on clamp).
-- A Boolean that returns nothing or garbage: the cutter isn't closed/manifold (Exact copes, Manifold fails), or its normals are inverted.
-- Weighted Normal has no effect: faces are flat-shaded, or an earlier modifier destroyed the custom normals.
-- 5.2: the GN `Mesh Bevel` node exists for procedural bevels inside node trees (`blender-geometry-nodes`).
-- 5.3: LoopTools is built in (`mesh.relax_edge_loops`, `curve_edge_loops_between_selected`, `fit_edge_loops_to_annotation`, `space_edge_loops_evenly`). `mesh.primitive_quad_sphere_add(segments=4)` gives an all-quad cube-sphere: no pinched poles, so it subdivides and bevels cleanly.
-- Trim-sheet/mid-poly assets: UVs go to the trim strips (`blender-retopology-uv`) and materials tile (`blender-pbr-materials`).
+Use `crease_edge` for subdivision crease weights. Blender 5.3 adds `mesh.relax_edge_loops` and `mesh.space_edge_loops_evenly`. Test operator context before using them.
+
+Compare `tris_base` and `tris_final`. Inspect the wire overlay for thin triangles and the shaded result under a broad moving reflection. Verify reveals, parallel panels, pivots, clearance and contact shadows. Run `blender-asset-qa` on the evaluated delivery mesh, keeping cutters out of its target list.

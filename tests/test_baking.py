@@ -52,6 +52,26 @@ def test_self_bake_procedural_roughness():
     assert abs(np.median(px[:, 0]) - 0.25) < 0.02
 
 
+def test_hidden_high_source_is_baked_and_visibility_restored():
+    hi = fx.uv_sphere("Hidden_high", radius=1.0, segs=32, rings=16)
+    lo = fx.unwrap(fx.uv_sphere("Visible_low", radius=1.0, segs=16, rings=8))
+    hi.hide_set(True)
+    hi.hide_render = True
+    hi.hide_select = True
+    mat = bpy.data.materials.new("Green")
+    hi.data.materials.append(mat)
+    next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0, 1, 0, 1)
+    sc = bpy.context.scene
+    sc.cycles.samples = 123
+    out = skill_module("blender-texture-baking", "bake_maps").run(
+        low=lo.name, high=[hi.name], maps=["basecolor"], res=32, samples=1, device="CPU",
+        pack_orm=True, out=str(TMP / "hidden"))
+    px = _pixels(out["maps"]["basecolor"])
+    assert px[:, 1].max() > 0.9 and px[:, 0].max() < 0.05, out
+    assert hi.hide_render and hi.hide_select and hi.hide_get() and sc.cycles.samples == 123
+    assert out["orm_defaults"] == {"ao": 1.0, "roughness": 0.5, "metallic": 0.0}
+
+
 def test_ao_ignores_objects_outside_the_bake_set_and_curvature_from_high_has_no_seam_lines():
     bake = skill_module("blender-texture-baking", "bake_maps")
     fx.cube("SM_Prop", size=1)

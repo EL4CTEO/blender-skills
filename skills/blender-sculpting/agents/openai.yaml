@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Sculpting"
+  short_description: "Shape organic forms and manage sculpt detail"
+  default_prompt: "Use $blender-sculpting to plan the next sculpt pass and identify where additional resolution would help the silhouette."

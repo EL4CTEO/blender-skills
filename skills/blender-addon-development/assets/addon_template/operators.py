@@ -8,7 +8,7 @@ class MYTOOL_PG_settings(bpy.types.PropertyGroup):
 
 
 class MYTOOL_OT_offset_selected(bpy.types.Operator):
-    """Move selected objects along an axis"""  # tooltip
+    """Offset each editable selection in its parent space"""  # tooltip
     bl_idname = "my_tool.offset_selected"
     bl_label = "Offset Selected"
     bl_options = {"REGISTER", "UNDO"}  # UNDO: one undo step; REGISTER: redo panel
@@ -18,7 +18,8 @@ class MYTOOL_OT_offset_selected(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.mode == "OBJECT" and bool(context.selected_objects)
+        return (context.scene is not None and context.mode == "OBJECT" and
+                any(ob.is_editable for ob in getattr(context, "selected_objects", ())))
 
     def invoke(self, context, event):
         s = context.scene.my_tool  # start from the panel settings
@@ -27,7 +28,13 @@ class MYTOOL_OT_offset_selected(bpy.types.Operator):
 
     def execute(self, context):
         i = "XYZ".index(self.axis)
-        for ob in context.selected_objects:
+        targets = [ob for ob in context.selected_objects if ob.is_editable and not ob.lock_location[i]]
+        if not targets:
+            self.report({"WARNING"}, f"No editable objects with unlocked {self.axis} location")
+            return {"CANCELLED"}
+        for ob in targets:
             ob.location[i] += self.distance
-        self.report({"INFO"}, f"Moved {len(context.selected_objects)} objects")
+        addon = context.preferences.addons.get(__package__)
+        detail = f" along {self.axis} by {self.distance:g}" if addon and addon.preferences.verbose else ""
+        self.report({"INFO"}, f"Moved {len(targets)} objects{detail}")
         return {"FINISHED"}

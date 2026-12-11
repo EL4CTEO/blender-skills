@@ -12,7 +12,6 @@ Usage:
   MCP: import export_asset; print(export_asset.run(preset="godot", objects=["Hero"], out="//export/Hero.glb"))
 GLB results include a parsed summary (meshes, materials, images, animations, skins, extensions).
 """
-import contextlib
 import json
 import os
 import struct
@@ -64,16 +63,25 @@ EXT = {"fbx": ".fbx", "gltf": ".glb", "usd": ".usdz"}
 def glb_summary(path):
     """Parse the JSON chunk of a .glb (no import needed)."""
     with open(path, "rb") as f:
-        magic, _, _ = struct.unpack("<4sII", f.read(12))
-        if magic != b"glTF":
-            return {"error": "not a GLB"}
+        magic, version, length = struct.unpack("<4sII", f.read(12))
+        if magic != b"glTF" or version != 2 or length != os.path.getsize(path):
+            raise ValueError(f"{path}: invalid or truncated GLB 2.0 header")
         clen, ctype = struct.unpack("<II", f.read(8))
+        if ctype != 0x4E4F534A or clen > length - 20:
+            raise ValueError(f"{path}: invalid GLB JSON chunk")
         doc = json.loads(f.read(clen))
     tris = 0
     for m in doc.get("meshes", []):
         for p in m.get("primitives", []):
-            acc = doc["accessors"][p["indices"]] if "indices" in p else None
-            tris += (acc["count"] // 3) if acc else 0
+            mode = p.get("mode", 4)
+            index = p.get("indices", p.get("attributes", {}).get("POSITION"))
+            if index is None:
+                continue
+            count = doc["accessors"][index]["count"]
+            if mode == 4:
+                tris += count // 3
+            elif mode in (5, 6):
+                tris += max(count - 2, 0)
     return {k: len(doc.get(k, [])) for k in ("nodes", "meshes", "materials", "images", "animations", "skins")} | {
         "tris": tris, "extensions": doc.get("extensionsUsed", []),
         "animation_names": [a.get("name") for a in doc.get("animations", [])][:20]}
@@ -91,34 +99,6 @@ def _gather(objects, collection):
         if o.parent and o.parent.type == "ARMATURE":
             out.append(o.parent)
     return list(dict.fromkeys(out))
-
-
-@contextlib.contextmanager
-def _revealed(members):
-    """Make `members` exportable (hidden LODs, viewport-disabled, unselectable, render-disabled).
-
-    select_set() silently does nothing on such objects (and USD skips render-hidden ones), so they would
-    drop out of the file while the report still listed them. Every flag is put back on exit, also after
-    an error. Members outside the active view layer (excluded collection, other scene) cannot be
-    revealed: they are left out of the export with a warning.
-    """
-    saved = []
-    try:
-        for m in members:
-            try:
-                hid = m.hide_get()
-            except RuntimeError:  # not in the active view layer
-                hid = None
-            saved.append((m, hid, m.hide_viewport, m.hide_select, m.hide_render))
-            m.hide_viewport = m.hide_select = m.hide_render = False
-            if hid:
-                m.hide_set(False)
-        yield
-    finally:
-        for m, hid, hv, hs, hr in saved:
-            if hid:
-                m.hide_set(True)
-            m.hide_viewport, m.hide_select, m.hide_render = hv, hs, hr
 
 
 def _export(fmt, path, kw):
@@ -148,6 +128,8 @@ def _animated(o):
 
 def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_anim=False,
         draco=False, set=None, **_):  # noqa: A002
+    if objects and collection:
+        raise ValueError("use one export scope: --objects or --collection")
     bx.object_mode()
     fmt, extra = PRESETS[preset]
     kw = dict(FBX_BASE if fmt == "fbx" else GLTF_BASE if fmt == "gltf" else {})
@@ -181,23 +163,30 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
             kw["export_anim_single_armature"] = False
             warn.append(f"skipped actions that animate non-exported objects: {foreign[:10]}; only the "
                         "exported objects' active action + NLA strips are exported (bake_action adds strips)")
+    default_name = bpy.path.clean_name(obs[0].name) + EXT[fmt]
     out = bpy.path.abspath(out) if out else os.path.join(
-        os.path.dirname(bpy.data.filepath) or os.getcwd(), "export", f"{obs[0].name}{EXT[fmt]}")
+        os.path.dirname(bpy.data.filepath) or os.getcwd(), "export", default_name)
+    if out.endswith(("/", os.sep)) or os.path.isdir(out):
+        out = os.path.join(out, default_name)
+    out = os.path.abspath(out)
     if fmt == "usd" and not out.endswith((".usd", ".usda", ".usdc", ".usdz")):
         out += ".usdz"
-    os.makedirs(os.path.dirname(out), exist_ok=True)
     jobs = []
     if batch:
         roots = [o for o in obs if o.parent is None or o.parent not in obs]
         for r in roots:
             members = [r] + [c for c in r.children_recursive if c in obs]
-            jobs.append((os.path.join(os.path.dirname(out), f"{r.name}{EXT[fmt]}"), members, r))
+            filename = bpy.path.clean_name(r.name) + EXT[fmt]
+            jobs.append((os.path.join(os.path.dirname(out), filename), members, r))
     else:
         jobs.append((out, obs, None))
+    if len({os.path.normcase(path) for path, _, _ in jobs}) != len(jobs):
+        raise ValueError("batch names resolve to the same output file. Rename the conflicting roots")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     files = []
     for path, members, root in jobs:
         loc = None
-        with _revealed(members):
+        with bx.keep_selection(), bx.revealed(members):
             vl = bpy.context.view_layer  # objects of other scenes / excluded collections are not in it
             present = [m for m in members if vl.objects.get(m.name) == m]
             bx.select_only(present)
@@ -220,10 +209,10 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
             finally:
                 if loc is not None:
                     root.location = loc
-        rec = {"file": path, "ok": res == {"FINISHED"} and os.path.exists(path),
+        rec = {"file": path, "ok": res == {"FINISHED"} and os.path.isfile(path) and os.path.getsize(path) > 0,
                "kb": round(os.path.getsize(path) / 1024, 1) if os.path.exists(path) else 0,
                "objects": [m.name for m in exported]}
-        if path.endswith(".glb") and rec["ok"]:
+        if path.lower().endswith(".glb") and rec["ok"]:
             rec["summary"] = glb_summary(path)
         files.append(rec)
     return {"ok": all(f["ok"] for f in files), "preset": preset, "format": fmt, "files": files,

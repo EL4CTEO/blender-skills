@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Lighting & Lookdev"
+  short_description: "Light a product or build a studio turntable"
+  default_prompt: "Use $blender-lighting-lookdev to create a studio lighting pass on a copy and render views that reveal the material response."

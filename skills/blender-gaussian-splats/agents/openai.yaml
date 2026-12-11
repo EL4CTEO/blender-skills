@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Gaussian Splats"
+  short_description: "Inspect and filter PLY or SPZ captures"
+  default_prompt: "Use $blender-gaussian-splats to inspect the scan, report its point attributes and compare a filtered copy with the original."

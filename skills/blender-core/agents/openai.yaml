@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Core"
+  short_description: "Inspect a scene and choose the right Blender tools"
+  default_prompt: "Use $blender-core to inspect the scene, identify the available tools and check the Blender build before editing."

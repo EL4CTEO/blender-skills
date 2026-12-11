@@ -62,3 +62,5 @@ def test_fog_density_from_visibility_and_moods():
     assert bpy.context.scene.view_settings.look == "AgX - Punchy"
     r = sm.run(time="noon", use_exposure=True, mood="horror")
     assert r["practical_scale"] > 0 and abs(bpy.context.scene.view_settings.exposure - r["exposure"]) < 0.01
+    sm.run(time="noon", grade=False)
+    assert bpy.context.scene.compositing_node_group is None

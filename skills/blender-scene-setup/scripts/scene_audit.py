@@ -1,6 +1,6 @@
 """Audit scene hygiene: units, transforms, naming, collections, materials, images, orphans.
 
-Optional safe fixes: purge orphans, apply rot/scale on single-user meshes, make paths relative.
+Optional edits: purge orphans, apply rot/scale on static single-user meshes, make paths relative.
 Usage:
   blender -b f.blend -P scene_audit.py -- [--objects A B] [--fix purge scale paths] [--save out.blend]
   MCP: import scene_audit; print(scene_audit.run(fix=["purge"]))
@@ -22,7 +22,8 @@ EPS = 1e-4
 
 
 def _apply_rot_scale(ob):
-    if ob.type != "MESH" or ob.data.users > 1:
+    if (ob.type != "MESH" or ob.data.users > 1 or ob.data.shape_keys or ob.find_armature()
+            or ob.animation_data or ob.constraints or ob.library or ob.data.library or ob.modifiers):
         return False
     loc, rot, sca = ob.matrix_basis.decompose()
     ob.data.transform(Matrix.LocRotScale(None, rot, sca))
@@ -76,7 +77,7 @@ def run(objects=None, fix=None, **_):
         if im.packed_file:
             images["packed"] += 1
             continue
-        if not os.path.exists(bpy.path.abspath(im.filepath)):
+        if not os.path.isfile(bpy.path.abspath(im.filepath, library=im.library)):
             images["missing"].append(im.name)
         elif not im.filepath.startswith("//") and bpy.data.filepath:
             images["absolute_paths"].append(im.name)
@@ -84,14 +85,15 @@ def run(objects=None, fix=None, **_):
     orphans = sum(1 for c in ("meshes", "materials", "images", "node_groups", "actions", "textures")
                   for d in getattr(bpy.data, c) if d.users == 0)
     done = []
+    skipped = []
+    if "scale" in fix:
+        candidates = [ob for ob in obs if ob.name in issues["unapplied_scale"] or ob.name in issues["rotated"]]
+        skipped = [ob.name for ob in candidates if not _apply_rot_scale(ob)]
+        bpy.context.view_layer.update()
+        done.append(f"applied rot/scale on {len(candidates) - len(skipped)} meshes")
     if "purge" in fix:
         n = bpy.data.orphans_purge(do_recursive=True)
         done.append(f"purged {n} orphan blocks")
-    if "scale" in fix:
-        applied = [ob.name for ob in obs if (ob.name in issues["unapplied_scale"] or
-                   ob.name in issues["rotated"]) and _apply_rot_scale(ob)]
-        bpy.context.view_layer.update()
-        done.append(f"applied rot/scale on {len(applied)} meshes")
     if "paths" in fix and bpy.data.filepath:
         bpy.ops.file.make_paths_relative()
         done.append("paths made relative")
@@ -108,6 +110,7 @@ def run(objects=None, fix=None, **_):
         "orphans": orphans,
         "linked_libraries": [lib.filepath for lib in bpy.data.libraries],
         "fixed": done,
+        "skipped_scale": skipped,
     }
 
 

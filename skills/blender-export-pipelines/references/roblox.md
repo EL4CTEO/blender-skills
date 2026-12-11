@@ -1,4 +1,6 @@
-# Roblox (Creator Hub specs, verified 2026-10)
+# Roblox asset handoff
+
+Choose the target category before setting limits. See the Creator Hub [general mesh requirements](https://create.roblox.com/docs/art/modeling/specifications), [texture and UV requirements](https://create.roblox.com/docs/art/modeling/texture-specifications) and [Avatar Setup specifications](https://create.roblox.com/docs/avatar-setup/auto-setup-requirements). Studio validates the assembled asset separately from the Blender checks.
 
 ## Units and export
 - 1 stud ≈ 0.28 m. Default R15 character ≈ 5 studs tall.
@@ -18,7 +20,7 @@
 - Maps: `ColorMap` (RGB + alpha), `NormalMap` (**OpenGL, tangent space**, flat = 127,127,255), `MetalnessMap` (8-bit gray), `RoughnessMap` (8-bit gray), `EmissiveMaskContent` (8-bit gray) + `EmissiveTint`/`EmissiveStrength`. No packed ORM, so export separate grayscale maps.
 - Max 4096²; PBR maps are commonly limited to 1024². Size guidance: 5×5 studs → 256², 10×10 → 512², 20×20 → 1024². Marketplace max 2048².
 - `AlphaMode`: Overlay (default; alpha shows the part color), Transparency (cutout/blend), TintMask (alpha = where `Color` tints), Opaque.
-- Files: PNG/JPG/TGA/BMP. Upload via Studio (`AssetService:CreateAssetAsync` for batch).
+- Verify the local texture files and the Studio preview. Publishing is a separate action.
 
 ## Rigging (any skinned mesh)
 - Freeze bones: scale 1, rotation 0. Root bone at 0,0,0. ≤ **4 influences per vertex**, **no weights on Root**, symmetric weights.

@@ -43,6 +43,16 @@ def _assign(ob, act):
         ob.animation_data.action_slot = slot
 
 
+def _belongs_to(action, source):
+    """Include assigned, stashed or source-named clips. A fake user alone is not ownership."""
+    ad = source.animation_data
+    if ad and (ad.action == action or any(strip.action == action for t in ad.nla_tracks for strip in t.strips)):
+        return True
+    return any(s.target_id_type == "OBJECT" and
+               (source in s.users() or (not s.users() and s.name_display == source.name))
+               for s in action.slots)
+
+
 def _mute(ob, state):
     for pb in ob.pose.bones:
         for c in pb.constraints:
@@ -83,20 +93,34 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
     bx.object_mode()
     if list:
         return {"ok": True, "actions": list_actions()}
+    if not target or not source and not follow:
+        raise ValueError("use --source and --target to bake, or --target with --follow")
+    if step <= 0:
+        raise ValueError("--step must be at least 1")
     tgt = bpy.data.objects[target]
+    if tgt.type != "ARMATURE":
+        raise ValueError("target must be an armature")
     if follow:
         _mute(tgt, False)
         if tgt.animation_data:
             tgt.animation_data.action = None
         return {"ok": True, "following": True}
     src = bpy.data.objects[source]
+    if src.type != "ARMATURE":
+        raise ValueError("source must be an armature")
     same = src == tgt
     acts = [bpy.data.actions[a] for a in actions] if actions else [
-        a for a in bpy.data.actions if any(s.target_id_type == "OBJECT" for s in a.slots)
-        and not a.name.startswith(("QA_", f"{tgt.name}|")) and (src.animation_data and (
-            a == src.animation_data.action or a.use_fake_user or a.users))]
+        a for a in bpy.data.actions if not a.is_empty and _belongs_to(a, src)
+        and not a.name.startswith(("QA_", f"{tgt.name}|"))]
     if not acts:
-        raise ValueError("no actions to bake (assign/fake-user them, or pass --actions)")
+        raise ValueError("no source actions to bake. Assign a clip or pass --actions explicitly")
+    if any(a.is_empty or not any(s.target_id_type == "OBJECT" for s in a.slots) for a in acts):
+        raise ValueError("choose non-empty actions with object slots")
+    if not same:
+        for a in acts:
+            existing = bpy.data.actions.get(f"{tgt.name}|{a.name}")
+            if existing and not bx.owns(existing, "bake_action"):
+                raise ValueError(f"action {existing.name!r} belongs to another clip. Rename it before baking")
     opts = anim_utils.BakeOptions(only_selected=False, do_pose=True, do_object=False, do_visual_keying=True,
                                   do_constraint_clear=same, do_parents_clear=False, do_clean=clean,
                                   do_location=True, do_rotation=True, do_scale=True, do_bbone=False,
@@ -107,13 +131,13 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
     for a in acts:
         _assign(src, a)
         f0, f1 = int(round(a.frame_range[0])), int(round(a.frame_range[1]))
-        frames = range(f0, f1 + 1, step)
+        frames = [*range(f0, f1, step), f1]
         _mute(tgt, False) if not same else None
         name = a.name if same else f"{tgt.name}|{a.name}"
         old = bpy.data.actions.get(name)
         if old and old != a:
             bpy.data.actions.remove(old)
-        new = a if same else bpy.data.actions.new(name)
+        new = a if same else bx.tag(bpy.data.actions.new(name), "bake_action")
         new.use_fake_user = True
         if not same:
             _assign(tgt, new)
@@ -128,7 +152,8 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         _mute(tgt, True)
         # one NLA track per clip (muted) so exporters can find every clip
         ad = tgt.animation_data
-        for t in [t for t in ad.nla_tracks if t.name.startswith("CLIP_")]:
+        for t in [t for t in ad.nla_tracks if t.name.startswith("CLIP_")
+                  and all(st.action is None or bx.owns(st.action, "bake_action") for st in t.strips)]:
             ad.nla_tracks.remove(t)
         for rec in baked:
             act = bpy.data.actions[rec["action"]]
@@ -140,6 +165,8 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         ad.action = bpy.data.actions[baked[0]["action"]]
     if prev is not None:
         _assign(src, prev)
+    elif not same:
+        src.animation_data.action = None
     return {"ok": True, "baked": baked, "target_constraints_muted": not same}
 
 
@@ -148,7 +175,7 @@ if __name__ == "__main__":
     p.add_argument("--list", action="store_true")
     p.add_argument("--source", default=None)
     p.add_argument("--target", default=None)
-    p.add_argument("--actions", nargs="*", default=None)
+    p.add_argument("--actions", nargs="+", default=None)
     p.add_argument("--root-motion", choices=["xy", "xyz"], default=None)
     p.add_argument("--hips", default=None)
     p.add_argument("--step", type=int, default=1)

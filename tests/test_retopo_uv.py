@@ -27,6 +27,29 @@ def test_uv_pack_warns_without_seams():
     assert not up.run(objects=["SM_Bare"], method="smart")["warnings"]
 
 
+def test_density_in_meters_and_shared_tile_across_two_meshes():
+    a = fx.plane("Panel", size=100)
+    b = bpy.data.objects.new("Shared", a.data)
+    bpy.context.scene.collection.objects.link(b)
+    b.location.x = 150
+    bpy.context.scene.unit_settings.system = "METRIC"
+    bpy.context.scene.unit_settings.scale_length = 0.01
+    uv = skill_module("blender-retopology-uv", "uv_pack")
+    uv.run(objects=["Panel", "Shared"])
+    assert a.data != b.data
+    density = skill_module("blender-retopology-uv", "texel_density")
+    report = density.run(objects=["Panel", "Shared"], res=1024, set=256)
+    assert report["pass"], report
+    boxes = []
+    for ob in (a, b):
+        assert abs(report["objects"][ob.name]["after"]["px_per_m"] - 256) < 1, report
+        coords = [item.uv for item in ob.data.uv_layers.active.data]
+        boxes.append([(min(v[i] for v in coords), max(v[i] for v in coords)) for i in range(2)])
+        # A one-meter panel must occupy one quarter of a 1024-pixel tile along both axes.
+        assert all(abs(hi - lo - 0.25) < 0.001 for lo, hi in boxes[-1]), boxes
+    assert any(first[1] < second[0] or second[1] < first[0] for first, second in zip(*boxes)), boxes
+
+
 def test_auto_retopo_methods():
     rt = skill_module("blender-retopology-uv", "auto_retopo")
     fx.uv_sphere("Dense", segs=96, rings=48)

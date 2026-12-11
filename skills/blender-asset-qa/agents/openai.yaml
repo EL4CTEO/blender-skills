@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Asset Review"
+  short_description: "Check geometry, UVs, weights and visual quality"
+  default_prompt: "Use $blender-asset-qa to audit this asset and show the measured defects alongside rendered review angles."

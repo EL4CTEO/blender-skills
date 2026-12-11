@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Export Verification"
+  short_description: "Re-import deliveries and compare animated geometry"
+  default_prompt: "Use $blender-interchange-qa to compare the delivered file with the source and find the frame with the largest deformation error."

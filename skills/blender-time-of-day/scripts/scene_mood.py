@@ -102,19 +102,6 @@ def _scene_bounds():
     return lo, hi
 
 
-def _clear():
-    for o in [o for o in bpy.data.objects if o.name.startswith(PREFIX + "Mood_")]:
-        data = o.data
-        bpy.data.objects.remove(o)
-        if data is not None and data.users == 0:
-            for coll in (bpy.data.lights, bpy.data.meshes):
-                if data.name in coll and coll[data.name] == data:
-                    coll.remove(data)
-                    break
-    for m in [m for m in bpy.data.materials if m.name.startswith(PREFIX + "Mood_")]:
-        bpy.data.materials.remove(m)
-
-
 def _coll():
     col = bpy.data.collections.get(COLL)
     if col is None:
@@ -129,7 +116,7 @@ def _light(col, name, kind, energy, color, direction=None, loc=None, target=None
     ld.energy, ld.color = energy, color
     for k, v in kw.items():
         setattr(ld, k, v)
-    ob = bpy.data.objects.new(PREFIX + "Mood_" + name, ld)
+    ob = bx.tag(bpy.data.objects.new(PREFIX + "Mood_" + name, ld), "scene_mood")
     if direction is not None:  # sun: local -Z points away from the light direction
         ob.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
     if loc is not None:
@@ -173,8 +160,9 @@ def _mix_rgb(nt, fac, a, b, blend="MIX"):
 
 def _world(p, mult):
     """Build ENV_World. Returns horizontal ambient irradiance (luminance, scene units)."""
-    w = bpy.data.worlds.get(WORLD) or bpy.data.worlds.new(WORLD)
-    w.use_nodes = True
+    w = bpy.context.scene.world
+    if not bx.owns(w, "scene_mood") or w.users > 1:
+        w = bx.tag(bpy.data.worlds.new(WORLD), "scene_mood")
     nt = w.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
@@ -263,10 +251,10 @@ def _fog(p, col, lo, a, b):
     me = bpy.data.meshes.new(PREFIX + "Mood_Fog")
     vs = [(x, y, z) for x in (a.x, b.x) for y in (a.y, b.y) for z in (a.z, b.z)]
     me.from_pydata(vs, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
-    ob = bpy.data.objects.new(PREFIX + "Mood_Fog", me)
+    ob = bx.tag(bpy.data.objects.new(PREFIX + "Mood_Fog", me), "scene_mood")
     col.objects.link(ob)
     ob.display_type = "BOUNDS"
-    mat = bpy.data.materials.new(PREFIX + "Mood_Fog")
+    mat = bx.tag(bpy.data.materials.new(PREFIX + "Mood_Fog"), "scene_mood")
     me.materials.append(mat)
     nt = mat.node_tree
     nt.nodes.clear()
@@ -291,15 +279,25 @@ def _fog(p, col, lo, a, b):
 
 def _grade(p, ev_to_threshold):
     sc = bpy.context.scene
-    cur = sc.compositing_node_group
-    if cur is not None and cur.name != GRADE:
+    stack = getattr(sc, "compositor_effects", None)
+    if stack is not None:
+        slot = next((fx for fx in stack if bx.owns(fx.node_group, "scene_mood")), None)
+        if not slot and len(stack):
+            return "kept existing compositor stack"
+        cur = slot.node_group if slot else None
+    else:
+        cur = sc.compositing_node_group
+    if cur is not None and (not bx.owns(cur, "scene_mood") or cur.users > 1):
         return "kept existing compositor tree"
-    ng = bpy.data.node_groups.get(GRADE) or bpy.data.node_groups.new(GRADE, "CompositorNodeTree")
+    ng = cur or bx.tag(bpy.data.node_groups.new(GRADE, "CompositorNodeTree"), "scene_mood")
     ng.nodes.clear()
     ng.interface.clear()
     ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    rl = ng.nodes.new("CompositorNodeRLayers")
-    img = rl.outputs["Image"]
+    if stack is not None:
+        ng.interface.new_socket("Image", in_out="INPUT", socket_type="NodeSocketColor")
+        img = ng.nodes.new("NodeGroupInput").outputs["Image"]
+    else:
+        img = ng.nodes.new("CompositorNodeRLayers").outputs["Image"]
     if p["bloom"] > 0:
         g = ng.nodes.new("CompositorNodeGlare")
         g.inputs["Type"].default_value = "Bloom"
@@ -322,12 +320,16 @@ def _grade(p, ev_to_threshold):
         img = hs.outputs["Image"]
     gout = ng.nodes.new("NodeGroupOutput")
     ng.links.new(img, gout.inputs[0])
-    sc.compositing_node_group = ng
+    if stack is not None:
+        fx = slot or stack.new(GRADE)
+        fx.node_group = ng
+    else:
+        sc.compositing_node_group = ng
     sc.render.use_compositing = True
-    return GRADE
+    return ng.name
 
 
-def run(time=None, mood="none", elevation=None, heading=None, overcast=0.0, fog_visibility=None,
+def run(time=None, mood="none", elevation=None, heading=None, overcast=None, fog_visibility=None,
         fog_height=None, fog_color=None, fog_anisotropy=None, grade=True, use_exposure=False,
         keep_view=False, moon_elevation=None, city_glow=None, stars=None, **_):
     if mood not in MOODS:
@@ -344,7 +346,9 @@ def run(time=None, mood="none", elevation=None, heading=None, overcast=0.0, fog_
                      moon_elevation=moon_elevation, city_glow=city_glow, stars=stars).items():
         if v is not None:
             p[k] = tuple(v) if isinstance(v, list) else v
-    p["overcast"] = max(0.0, min(1.0, overcast or md.get("overcast", 0.0)))
+    p["overcast"] = max(0.0, min(1.0, md.get("overcast", 0.0) if overcast is None else overcast))
+    if (p["fog_visibility"] is not None and p["fog_visibility"] < 0) or p["fog_height"] < 0:
+        raise ValueError("fog visibility and falloff height cannot be negative")
     if p["time"] not in TIMES:
         raise ValueError(f"time must be one of {sorted(TIMES)}")
     t_el, t_bright = TIMES[p["time"]]
@@ -369,7 +373,7 @@ def run(time=None, mood="none", elevation=None, heading=None, overcast=0.0, fog_
             yaw = math.degrees(math.atan2(f.x, f.y))
         p["heading"] = (yaw + 135.0) % 360
     p["fog_far"] = max(extent * 4, 200.0)
-    _clear()
+    bx.clear_generated("scene_mood")
     col = _coll()
     res = {"ok": True, "time": p["time"], "mood": mood, "heading": round(p["heading"], 1)}
     warnings = []
@@ -404,9 +408,9 @@ def run(time=None, mood="none", elevation=None, heading=None, overcast=0.0, fog_
     mult = 1.0 if use_exposure else 2 ** ev
     _world(p, mult)
     if key_dir is not None and key_e > 1e-6:
-        _light(col, "Moon" if night else "Sun", "SUN", key_e * mult, key_rgb, direction=key_dir,
+        lamp = _light(col, "Moon" if night else "Sun", "SUN", key_e * mult, key_rgb, direction=key_dir,
                angle=sun_angle)
-        res["key"] = {"light": PREFIX + "Mood_" + ("Moon" if night else "Sun"), "strength": round(key_e * mult, 4),
+        res["key"] = {"light": lamp.name, "strength": round(key_e * mult, 4),
                       "color": bx.r(list(key_rgb), 3), "elevation": round(math.degrees(math.asin(key_dir.z)), 1)}
     if p["accents"]:  # neon rim pair: magenta / cyan from opposite sides
         d = extent * 0.6
@@ -437,6 +441,14 @@ def run(time=None, mood="none", elevation=None, heading=None, overcast=0.0, fog_
     if grade and (p["bloom"] or p["saturation"] != 1.0 or p["white_point"] != 6500):
         # bloom threshold is scene-linear (before the view exposure): keep it at display white
         res["grade"] = _grade(p, 2 ** -ev if use_exposure else 1.0)
+    else:
+        # A previous mood's grade must not carry over to a neutral day or --no-grade.
+        if hasattr(sc, "compositor_effects"):
+            for fx in list(sc.compositor_effects):
+                if bx.owns(fx.node_group, "scene_mood"):
+                    sc.compositor_effects.remove(fx)
+        elif bx.owns(sc.compositing_node_group, "scene_mood"):
+            sc.compositing_node_group = None
     if night and p["time"] == "moonless" and not p["accents"]:
         warnings.append("moonless: add practical lights (street/window/neon) as the key")
     if sc.render.engine == "BLENDER_EEVEE" and p["fog_visibility"] and p["fog_visibility"] < 15:
@@ -454,7 +466,7 @@ if __name__ == "__main__":
     p.add_argument("--mood", default="none", choices=sorted(MOODS))
     p.add_argument("--elevation", type=float, default=None)
     p.add_argument("--heading", type=float, default=None)
-    p.add_argument("--overcast", type=float, default=0.0)
+    p.add_argument("--overcast", type=float, default=None)
     p.add_argument("--fog-visibility", type=float, default=None)
     p.add_argument("--fog-height", type=float, default=None)
     p.add_argument("--fog-color", type=float, nargs=3, default=None)

@@ -47,11 +47,13 @@ def _texel_density(ob, texture):
         q = [Vector((*uv[li].vector, 0)) for li in t.loops]
         a3 += (p[1] - p[0]).cross(p[2] - p[0]).length / 2
         a2 += (q[1] - q[0]).cross(q[2] - q[0]).length / 2
-    return math.sqrt(a2 / a3) * texture if a3 > 0 and a2 > 0 else None
+    return math.sqrt(a2 / a3) * texture / bpy.context.scene.unit_settings.scale_length if a3 > 0 and a2 > 0 else None
 
 
 def _fix(ob, pivot):
     """Apply rotation+scale, then move the origin to the pivot without moving the geometry."""
+    if ob.data.users > 1:
+        ob.data = ob.data.copy()
     me = ob.data
     loc, rot, scl = ob.matrix_world.decompose()
     me.transform(Matrix.LocRotScale(None, rot, scl))
@@ -70,6 +72,13 @@ def run(objects=None, grid=0.5, pivot="corner", texture=2048, tol=0.001, prefix=
     if pivot not in ("corner", "bottom-center", "center"):
         raise ValueError("--pivot must be corner, bottom-center or center")
     obs = [o for o in bx.objects(objects) if o.type == "MESH"]
+    if not 0 <= tol < grid / 2 or texture <= 0 or not obs or any(not o.data.vertices for o in obs):
+        raise ValueError("check grid, tolerance (less than half a cell), texture size and non-empty pieces")
+    unit = bpy.context.scene.unit_settings.scale_length
+    if fix and any(o.parent or o.children or o.data.shape_keys or o.animation_data or o.library or o.data.library
+                   or o.constraints or o.modifiers for o in obs):
+        raise ValueError("--fix needs independent static pieces. Use an evaluated copy for a rig or hierarchy")
+    bpy.context.view_layer.update()
     pieces, tds = {}, {}
     for ob in obs:
         if fix:
@@ -83,7 +92,8 @@ def run(objects=None, grid=0.5, pivot="corner", texture=2048, tol=0.001, prefix=
         me = ob.data
         co = np.empty(len(me.vertices) * 3, np.float32)
         me.vertices.foreach_get("co", co)
-        co = co.reshape(-1, 3)
+        co = co.reshape(-1, 3) * unit
+        loc *= unit
         lo, hi = co.min(0), co.max(0)
         dims = hi - lo
         # lengths must tile; anything thinner than one cell is a thickness (walls, trims) and may be off-grid
@@ -99,10 +109,11 @@ def run(objects=None, grid=0.5, pivot="corner", texture=2048, tol=0.001, prefix=
             w.append(f"placed off-grid at {bx.r(list(loc), 4)}")
         bm = bmesh.new()
         bm.from_mesh(me)
+        bm.transform(Matrix.Scale(unit, 4))
         open_v = {v for ed in bm.edges if ed.is_boundary for v in ed.verts}
         axes = [i for i in range(3) if dims[i] > tol]  # a flat tile's Z faces would contain every vertex
-        inner = [v for v in open_v if not any(abs(v.co[i] - b[i]) <= tol for b in (lo, hi) for i in axes)]
-        seam = [v.co.copy() for v in open_v if v not in set(inner)]
+        inner = {v for v in open_v if not any(abs(v.co[i] - b[i]) <= tol for b in (lo, hi) for i in axes)}
+        seam = [v.co.copy() for v in open_v - inner]
         bm.free()
         if inner:
             e.append(f"{len(inner)} open-edge verts inside the piece (holes; seams must lie on its outer faces)")

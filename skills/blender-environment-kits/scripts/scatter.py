@@ -3,7 +3,7 @@ max slope, height band and an optional density mask, with random yaw/scale and p
 alignment. Instances stay instances (cheap, GPU-instanced in glTF) unless --realize.
 
 One modifier per layer (--name), e.g. trees on gentle slopes, rocks on steep ones, grass in a mask.
-Height is in the target's object space. The result counts the instances and checks every one
+Height is in the target's object space. The result counts instances and checks a sample
 against the slope and height limits.
 Usage:
   blender -b f.blend -P scatter.py -- --target Terrain --collection Trees [--density 0.02]
@@ -32,10 +32,10 @@ def _on(socks, name):
 
 
 def build_tree():
-    ng = bpy.data.node_groups.get(TREE)
+    ng = next((tree for tree in bpy.data.node_groups if bx.owns(tree, "scatter")), None)
     if ng is not None:
         return ng
-    ng = bpy.data.node_groups.new(TREE, "GeometryNodeTree")
+    ng = bx.tag(bpy.data.node_groups.new(TREE, "GeometryNodeTree"), "scatter")
     ng.is_modifier = True
     for nm, kind, d in (("Geometry", "Geometry", None), ("Collection", "Collection", None),
                         ("Density", "Float", 0.1), ("Distance Min", "Float", 1.0), ("Max Slope", "Float", 30.0),
@@ -150,16 +150,32 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
     if not target or not collection:
         raise ValueError("--target and --collection are required")
     tgt, coll = bpy.data.objects[target], bpy.data.collections[collection]
+    if tgt.type != "MESH" or tgt.name not in bpy.context.view_layer.objects or tgt.library:
+        raise ValueError("the target must be an editable mesh in the active view layer")
+    unit = bpy.context.scene.unit_settings.scale_length
     if not coll.all_objects:
         raise ValueError(f"collection {collection!r} is empty")
+    if tgt.name in coll.all_objects:
+        raise ValueError("the scatter source collection must not contain the target")
+    if (not 0 <= align <= 1 or not 0 <= max_slope <= 180 or density < 0 or min_distance < 0 or
+            height_min > height_max or len(scale) != 2 or not 0 < scale[0] <= scale[1]):
+        raise ValueError("check alignment, slope, density, spacing, scale and height range")
+    if mask and mask not in tgt.vertex_groups and mask not in tgt.data.attributes:
+        raise ValueError(f"missing density mask {mask!r} on {target}")
+    if realize and export_points:
+        raise ValueError("export points before realizing the instances")
     name = name or f"ENV_{collection}"
     ng = build_tree()
-    md = tgt.modifiers.get(name) or tgt.modifiers.new(name, "NODES")
+    md = tgt.modifiers.get(name)
+    if md and (md.type != "NODES" or md.node_group != ng):
+        raise ValueError(f"{name} belongs to another modifier. Choose a new layer name")
+    md = md or tgt.modifiers.new(name, "NODES")
     md.node_group = ng
     ids = {i.name: i.identifier for i in ng.interface.items_tree if getattr(i, "in_out", "") == "INPUT"}
     ins = md.properties.inputs
-    for k, v in (("Collection", coll), ("Density", density), ("Distance Min", min_distance), ("Max Slope", max_slope),
-                 ("Height Min", height_min), ("Height Max", height_max), ("Scale Min", scale[0]),
+    for k, v in (("Collection", coll), ("Density", density * unit**2), ("Distance Min", min_distance / unit),
+                 ("Max Slope", max_slope), ("Height Min", height_min / unit), ("Height Max", height_max / unit),
+                 ("Scale Min", scale[0]),
                  ("Scale Max", scale[1]), ("Align", align), ("Seed", seed), ("Realize", realize)):
         getattr(ins, ids[k]).value = v
     m = getattr(ins, ids["Mask"])
@@ -173,11 +189,10 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
             lc.exclude = True
     res = {"ok": True, "target": target, "modifier": name, "collection": collection}
     if realize:
-        me = tgt.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-        res["tris_total"] = sum(len(p.vertices) - 2 for p in me.polygons)
-        tgt.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+        res["tris_total"] = bx.mesh_tris(tgt)
         return res
-    inst = _instances(tgt)
+    sources = {o.name for o in coll.all_objects}
+    inst = [(mw, obj) for mw, obj in _instances(tgt) if obj in sources]
     res["instances"] = len(inst)
     res["by_source"] = {}
     for _m, src in inst:
@@ -192,7 +207,7 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
             by_poly.setdefault(t.polygon_index, []).append(t)
         tinv = tgt.matrix_world.inverted()
         worst, zs = 0.0, []
-        for mw, _src in inst[:: max(1, len(inst) // 500)]:
+        for mw, _src in inst[::math.ceil(len(inst) / 500)]:
             p = tinv @ mw.translation
             ok, loc, _n, fi = surf.closest_point_on_mesh(p)
             if not ok:
@@ -203,14 +218,18 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
                 w = geometry.barycentric_transform(loc, a, b, c, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
                 if best is None or min(w) > min(best[1]):
                     best = (t, w)
+            if best is None:
+                continue
             t, w = best
             n = sum((cn[li].vector * wi for li, wi in zip(t.loops, w)), Vector()).normalized()
             worst = max(worst, math.degrees(math.acos(max(-1.0, min(1.0, n.z)))))
-            zs.append(p.z)
+            zs.append(p.z * unit)
+        me.transform(surf.matrix_world)
+        area = sum(pl.area for pl in me.polygons) * unit**2
         surf.to_mesh_clear()
-        res["slope_max_deg"] = round(worst, 2)
-        res["height_range"] = [round(min(zs), 3), round(max(zs), 3)]
-        area = sum(pl.area for pl in tgt.data.polygons) * abs(tgt.matrix_world.determinant()) ** (2 / 3)
+        res["samples"] = len(zs)
+        res["slope_max_deg"] = round(worst, 2) if zs else None
+        res["height_range"] = [round(min(zs), 3), round(max(zs), 3)] if zs else None
         res["per_m2"] = round(len(inst) / max(area, 1e-9), 5)
     else:
         res["warning"] = "no instances: density too low, or slope/height/mask filters exclude everything"
@@ -220,7 +239,7 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
         rows = []
         for mw, src in inst:
             loc, rot, scl = mw.decompose()
-            rows.append({"source": src, "location": [round(v, 4) for v in loc],
+            rows.append({"source": src, "location": [round(v * unit, 4) for v in loc],
                          "rotation_quat_wxyz": [round(v, 5) for v in rot], "scale": [round(v, 4) for v in scl]})
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"up": "Z", "units": "m", "instances": rows}, f)

@@ -22,12 +22,15 @@ def main():
            "-P", to_windows_path(script, exe, force_absolute=True), "--", *sys.argv[1:]]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = p.stdout.splitlines()
-    start = next((i for i, ln in enumerate(out) if ln.startswith(("PASS", "FAIL", "SKIP"))), len(out))
-    keep = ("PASS", "FAIL", "SKIP", "Traceback", "  ", "AssertionError", "KeyError", "ValueError", "RuntimeError")
+    start = next((i for i, ln in enumerate(out) if ln.startswith(("TESTING", "PASS", "FAIL", "SKIP"))), len(out))
+    keep = ("TESTING", "PASS", "FAIL", "SKIP", "Traceback", "  ", "AssertionError", "KeyError", "ValueError", "RuntimeError")
     lines = [ln for ln in out[start:] if ln.startswith(keep) or " passed, " in ln]
     print("\n".join(lines))
-    if p.returncode and not lines:
+    if not any(" passed, " in ln for ln in lines):
+        print("Blender exited without a test summary")
+        print(p.stdout[-3000:])
         print(p.stderr[-3000:])
+        return p.returncode or 1
     return p.returncode
 
 

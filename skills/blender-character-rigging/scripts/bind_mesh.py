@@ -32,7 +32,8 @@ def unweighted(me_ob, arm):
 
 def _parent(meshes, arm, kind):
     bx.select_only(meshes + [arm], active=arm)
-    return bpy.ops.object.parent_set(type=kind, keep_transform=True)
+    if bpy.ops.object.parent_set(type=kind, keep_transform=True) != {"FINISHED"}:
+        raise RuntimeError(f"could not parent to {arm.name} using {kind}")
 
 
 def _proxy_weights(ob, arm):
@@ -44,23 +45,28 @@ def _proxy_weights(ob, arm):
     proxy.matrix_world = ob.matrix_world
     bpy.context.scene.collection.objects.link(proxy)
     bpy.context.view_layer.update()
-    proxy.data.remesh_voxel_size = max(ob.dimensions) / 150
-    with _ctx(proxy):
-        bpy.ops.object.voxel_remesh()
-    _parent([proxy], arm, "ARMATURE_AUTO")
-    ob.vertex_groups.clear()
-    dt = ob.modifiers.new("WeightTransfer", "DATA_TRANSFER")
-    dt.object = proxy
-    dt.use_vert_data = True
-    dt.data_types_verts = {"VGROUP_WEIGHTS"}
-    dt.vert_mapping = "POLYINTERP_NEAREST"
-    dt.layers_vgroup_select_src = "ALL"
-    dt.layers_vgroup_select_dst = "NAME"
-    with _ctx(ob):
-        bpy.ops.object.datalayout_transfer(modifier=dt.name)
-        bpy.ops.object.modifier_move_to_index(modifier=dt.name, index=0)
-        bpy.ops.object.modifier_apply(modifier=dt.name)
-    bpy.data.objects.remove(proxy)
+    try:
+        proxy.data.remesh_voxel_size = max(ob.dimensions) / 150
+        with _ctx(proxy):
+            bpy.ops.object.voxel_remesh()
+        _parent([proxy], arm, "ARMATURE_AUTO")
+        dt = ob.modifiers.new("WeightTransfer", "DATA_TRANSFER")
+        dt.object = proxy
+        dt.use_vert_data = True
+        dt.data_types_verts = {"VGROUP_WEIGHTS"}
+        dt.vert_mapping = "POLYINTERP_NEAREST"
+        dt.layers_vgroup_select_src = "ALL"
+        dt.layers_vgroup_select_dst = "NAME"
+        with _ctx(ob):
+            bpy.ops.object.datalayout_transfer(modifier=dt.name)
+            bpy.ops.object.modifier_move_to_index(modifier=dt.name, index=0)
+            bpy.ops.object.modifier_apply(modifier=dt.name)
+    finally:
+        data = proxy.data
+        bpy.data.objects.remove(proxy, do_unlink=True)
+        if not data.users:
+            bpy.data.meshes.remove(data)
+
 
 
 def _height(obs):
@@ -79,16 +85,23 @@ def _heat_scale(obs, arm):
 def cleanup(ob, limit=4, clean=0.01):
     if not ob.vertex_groups:
         return
+    if not ob.find_armature():
+        raise ValueError(f"{ob.name}: bind to an armature before cleaning deform weights")
     with _ctx(ob):
-        bpy.ops.object.vertex_group_clean(group_select_mode="ALL", limit=clean, keep_single=True)
-        bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=limit)
-        bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+        bpy.ops.object.vertex_group_clean(group_select_mode="BONE_DEFORM", limit=clean, keep_single=True)
+        bpy.ops.object.vertex_group_limit_total(group_select_mode="BONE_DEFORM", limit=limit)
+        bpy.ops.object.vertex_group_normalize_all(group_select_mode="BONE_DEFORM", lock_active=False)
 
 
 def run(armature=None, meshes=None, method="auto", limit=4, clean=0.01, **_):
     bx.object_mode()
     arm = bpy.data.objects[armature]
     obs = bx.objects(meshes)
+    if arm.type != "ARMATURE" or not obs or any(ob.type != "MESH" for ob in obs):
+        raise ValueError("specify an armature and at least one mesh")
+    if limit < 1 or not 0 <= clean < 1:
+        raise ValueError("use a positive influence limit and a clean threshold in [0,1)")
+    deform = {b.name for b in arm.data.bones if b.use_deform}
     for ob in obs:  # clean slate: remove previous armature mods / parent
         for m in [m for m in ob.modifiers if m.type == "ARMATURE"]:
             ob.modifiers.remove(m)
@@ -105,24 +118,30 @@ def run(armature=None, meshes=None, method="auto", limit=4, clean=0.01, **_):
         for o, mw in zip(obs, mws):
             o.matrix_world = S @ mw
         bpy.context.view_layer.update()
-    if method in ("auto", "envelope", "empty"):
-        kind = {"auto": "ARMATURE_AUTO", "envelope": "ARMATURE_ENVELOPE", "empty": "ARMATURE_NAME"}[method]
-        _parent(obs, arm, kind)
-    for ob in obs:
-        used = method
-        if method == "proxy" or (method == "auto" and unweighted(ob, arm) > 0.02 * len(ob.data.vertices)):
-            used = "proxy"
-            _proxy_weights(ob, arm)
-            if not any(m.type == "ARMATURE" for m in ob.modifiers):
-                _parent([ob], arm, "ARMATURE_NAME")
-        if method != "empty":
-            cleanup(ob, limit, clean)
-        mx = max((sum(1 for g in v.groups if g.weight > 1e-4) for v in ob.data.vertices), default=0)
-        report[ob.name] = {"method": used, "groups": len(ob.vertex_groups),
-                           "unweighted_verts": unweighted(ob, arm), "max_influences": mx}
-    if k != 1.0:
-        arm.matrix_world = arm_mw
-        bpy.context.view_layer.update()
+    try:
+        if method in ("auto", "envelope", "empty"):
+            kind = {"auto": "ARMATURE_AUTO", "envelope": "ARMATURE_ENVELOPE", "empty": "ARMATURE_NAME"}[method]
+            _parent(obs, arm, kind)
+        for ob in obs:
+            used = method
+            if method == "proxy" or (method == "auto" and unweighted(ob, arm) > 0.02 * len(ob.data.vertices)):
+                used = "proxy"
+                _proxy_weights(ob, arm)
+                if not any(m.type == "ARMATURE" for m in ob.modifiers):
+                    _parent([ob], arm, "ARMATURE_NAME")
+            if method != "empty":
+                cleanup(ob, limit, clean)
+            indices = {g.index for g in ob.vertex_groups if g.name in deform}
+            mx = max((sum(g.group in indices and g.weight > 1e-4 for g in v.groups) for v in ob.data.vertices), default=0)
+            report[ob.name] = {"method": used, "groups": len(ob.vertex_groups),
+                               "unweighted_verts": unweighted(ob, arm), "max_influences": mx}
+    finally:
+        if k != 1.0:
+            arm.matrix_world = arm_mw
+            bpy.context.view_layer.update()
+            for ob, mw in zip(obs, mws):
+                ob.matrix_world = mw
+            bpy.context.view_layer.update()
     bx.select_only([arm])
     out = {"ok": True, "armature": arm.name, "meshes": report}
     if k != 1.0:
@@ -133,7 +152,7 @@ def run(armature=None, meshes=None, method="auto", limit=4, clean=0.01, **_):
 if __name__ == "__main__":
     p = bx.parser(__doc__)
     p.add_argument("--armature", required=True)
-    p.add_argument("--meshes", nargs="*", default=None)
+    p.add_argument("--meshes", nargs="+", default=None)
     p.add_argument("--method", default="auto", choices=["auto", "proxy", "envelope", "empty"])
     p.add_argument("--limit", type=int, default=4)
     p.add_argument("--clean", type=float, default=0.01)

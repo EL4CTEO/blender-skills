@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Facial Shape Keys"
+  short_description: "Check facial expressions, visemes and correctives"
+  default_prompt: "Use $blender-facial-shapekeys to compare neutral and expressive poses and flag facial controls that produce no movement."

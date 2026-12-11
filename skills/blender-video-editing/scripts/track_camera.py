@@ -101,3 +101,5 @@ def run(clip=None, focal=None, sensor=None, threshold=0.3, min_distance=60, min_
 
 if __name__ == "__main__":
     bx.emit({"ok": False, "error": "track_camera needs a live session with a window (import it via blender-mcp)"})
+    if bpy.app.background:
+        sys.exit(1)

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Batch Processing"
+  short_description: "Inventory, convert and check folders of assets"
+  default_prompt: "Use $blender-pipeline-automation to inventory this folder, identify naming collisions and test one input before processing the rest."

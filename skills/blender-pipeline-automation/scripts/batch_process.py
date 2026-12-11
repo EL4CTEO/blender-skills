@@ -8,7 +8,7 @@ Usage:
   blender -b -P batch_process.py -- --in "src/*.blend" --op script --script skills/blender-asset-qa/scripts/qa_check.py
       --kwargs '{"profile":"game"}' [--save-to out/]
   parallel: run N processes with --shard 0/4, 1/4, 2/4, 3/4
-  MCP (careful: replaces the open file): import batch_process; batch_process.run(inp="C:/assets", op="report")
+  Background only. Each input replaces the current file.
 Prints one JSON line per file (@@JSON@@ when run via run_in_blender.py) and a summary.
 """
 import glob
@@ -24,16 +24,6 @@ import bpy
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
-IMPORTERS = {
-    ".fbx": lambda p: bpy.ops.import_scene.fbx(filepath=p),
-    ".glb": lambda p: bpy.ops.import_scene.gltf(filepath=p),
-    ".gltf": lambda p: bpy.ops.import_scene.gltf(filepath=p),
-    ".obj": lambda p: bpy.ops.wm.obj_import(filepath=p),
-    ".stl": lambda p: bpy.ops.wm.stl_import(filepath=p),
-    ".ply": lambda p: bpy.ops.wm.ply_import(filepath=p),
-    ".abc": lambda p: bpy.ops.wm.alembic_import(filepath=p),
-    **{e: (lambda p: bpy.ops.wm.usd_import(filepath=p)) for e in (".usd", ".usda", ".usdc", ".usdz")},
-}
 EXPORTERS = {
     "glb": lambda p, kw: bpy.ops.export_scene.gltf(filepath=p, export_format="GLB", **kw),
     "fbx": lambda p, kw: bpy.ops.export_scene.fbx(filepath=p, **({"add_leaf_bones": False} | kw)),
@@ -54,7 +44,7 @@ def gather(inp):
             files += [os.path.join(r, f) for r, _, fs in os.walk(it) for f in fs]
         else:
             files += glob.glob(it, recursive=True)
-    exts = set(IMPORTERS) | {".blend"}
+    exts = bx.IMPORT_EXTENSIONS | {".blend"}
     return sorted({f for f in files if os.path.splitext(f)[1].lower() in exts})
 
 
@@ -64,24 +54,19 @@ def load(path):
         result = bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        result = IMPORTERS[ext](path)
+        result = bx.import_asset(path)
     if result != {"FINISHED"}:
         raise RuntimeError(f"could not load {path}: {sorted(result)}")
 
 
 def inventory():
-    dg = bpy.context.evaluated_depsgraph_get()
-    tris, mats, dims = 0, set(), None
+    tris, mats = 0, set()
     for ob in bpy.context.scene.objects:
         if ob.type == "MESH":
-            eo = ob.evaluated_get(dg)
-            me = eo.to_mesh()
-            me.calc_loop_triangles()
-            tris += len(me.loop_triangles)
-            eo.to_mesh_clear()
+            tris += bx.mesh_tris(ob)
             mats |= {s.material.name for s in ob.material_slots if s.material}
     missing = [i.name for i in bpy.data.images if i.source == "FILE" and not i.packed_file
-               and not os.path.exists(bpy.path.abspath(i.filepath))]
+               and not os.path.exists(bpy.path.abspath(i.filepath, library=i.library))]
     kinds = {}
     for ob in bpy.context.scene.objects:
         kinds[ob.type] = kinds.get(ob.type, 0) + 1
@@ -99,21 +84,30 @@ def _module(path):
 
 def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_to=None, shard=None,
         set=None, stream=False, **_):  # noqa: A002
+    if not bpy.app.background:
+        raise RuntimeError("batch_process replaces the open file. Run in a separate background Blender.")
     if op not in {"report", "convert", "script"}:
         raise ValueError(f"unknown batch operation: {op}")
+    if op == "script" and not script:
+        raise ValueError("--op script needs --script")
+    if save_to and op != "script":
+        raise ValueError("--save-to only applies to --op script")
     if not inp:
         raise ValueError("--in needs at least one path")
     files = list(dict.fromkeys(os.path.abspath(path) for path in gather(inp)))
     if not files:
         raise ValueError("no supported input files matched --in")
-    out_dir = os.path.abspath(bpy.path.abspath(out)) if out else None
+    # Resolve relative paths once, before open_mainfile changes the base directory.
+    dest_dir = save_to if op == "script" else out
+    out_dir = os.path.abspath(bpy.path.abspath(dest_dir)) if dest_dir else None
     destinations, conflicts = {}, {}
-    if op == "convert":
-        if to not in EXPORTERS:
+    if op == "convert" or save_to:
+        if op == "convert" and to not in EXPORTERS:
             raise ValueError(f"unknown export format: {to}")
+        suffix = to if op == "convert" else "blend"
         destinations = {
             path: os.path.join(out_dir or os.path.dirname(path),
-                               os.path.splitext(os.path.basename(path))[0] + "." + to)
+                               os.path.splitext(os.path.basename(path))[0] + "." + suffix)
             for path in files
         }
         # Check the whole batch before sharding so two workers cannot claim the same output.
@@ -136,10 +130,13 @@ def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_
     if out_dir and op == "convert" and any(path not in conflicts for path in files):
         os.makedirs(out_dir, exist_ok=True)
     kw = json.loads(kwargs) if isinstance(kwargs, str) else (kwargs or {})
+    if not isinstance(kw, dict):
+        raise ValueError("--kwargs must be a JSON object")
     exp_kw = dict(x.split("=", 1) for x in set or [])
     exp_kw = {k: {"true": True, "false": False}.get(v.lower(), v) for k, v in exp_kw.items()}
-    mod = _module(script) if op == "script" else None
-    results, t0 = [], time.time()
+    mod = _module(bpy.path.abspath(script)) if op == "script" else None
+    results, failed, t0 = [], [], time.time()
+    checked, rejected = 0, []
     for f in files:
         rec = {"file": f}
         t = time.time()
@@ -152,24 +149,40 @@ def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_
             elif op == "convert":
                 dst = destinations[f]
                 res = EXPORTERS[to](dst, exp_kw)
-                rec.update(out=dst, ok=res == {"FINISHED"} and os.path.exists(dst))
+                if res != {"FINISHED"} or not os.path.isfile(dst) or not os.path.getsize(dst):
+                    raise RuntimeError(f"export failed: {dst} ({sorted(res)})")
+                rec["out"] = dst
             elif op == "script":
-                rec["result"] = mod.run(**kw)
-                if save_to:
-                    os.makedirs(bpy.path.abspath(save_to), exist_ok=True)
-                    dst = os.path.join(bpy.path.abspath(save_to), os.path.splitext(os.path.basename(f))[0] + ".blend")
-                    bpy.ops.wm.save_as_mainfile(filepath=dst, copy=True)
+                result = rec["result"] = mod.run(**kw)
+                if result.get("ok") is False:
+                    rec.update(ok=False, error=result.get("error", "script returned ok=false"))
+                if "pass" in result:
+                    checked += 1
+                    if result["pass"] is not True:
+                        rejected.append(f)
+                if save_to and rec.get("ok", True):
+                    os.makedirs(out_dir, exist_ok=True)
+                    dst = destinations[f]
+                    status = bpy.ops.wm.save_as_mainfile(filepath=dst, copy=True)
+                    if status != {"FINISHED"} or not os.path.isfile(dst) or not os.path.getsize(dst):
+                        raise RuntimeError(f"save failed: {dst} ({sorted(status)})")
                     rec["saved"] = dst
             rec.setdefault("ok", True)
         except Exception as e:
             rec.update(ok=False, error=f"{type(e).__name__}: {e}")
         rec["sec"] = round(time.time() - t, 2)
-        results.append(rec)
+        if not rec.get("ok"):
+            failed.append(f)
         if stream:  # CLI: one JSON line per file as it finishes
             bx.emit(rec)
-    return {"ok": all(r.get("ok") for r in results), "op": op, "files": len(files),
-            "failed": [r["file"] for r in results if not r.get("ok")], "sec": round(time.time() - t0, 1),
-            "results": "streamed" if stream else results}
+        else:
+            results.append(rec)
+    summary = {"ok": not failed, "op": op, "files": len(files),
+               "failed": failed, "sec": round(time.time() - t0, 1),
+               "results": "streamed" if stream else results}
+    if checked:
+        summary.update({"pass": summary["ok"] and checked == len(files) and not rejected, "rejected": rejected})
+    return summary
 
 
 if __name__ == "__main__":
