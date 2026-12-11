@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Rendering"
+  short_description: "Render stills and sequences and verify the files"
+  default_prompt: "Use $blender-rendering to render a preview from the active camera and verify the image size, format and output path."

@@ -59,7 +59,7 @@ def _modifier(ob, group, vals):
 
 
 def hair_material(name, melanin, redness, roughness):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat = bpy.data.materials.new(name)
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -148,6 +148,8 @@ def curve_stats(hair, surf):
 
 
 def _spaced(roots, k, rng):
+    if len(roots) == 0 or k <= 0:
+        raise ValueError("no card roots. Check guide density, the scalp mask and --card-count")
     """Farthest-point sampling: k well-spread curve indices."""
     k = min(k, len(roots))
     pick = [rng.randrange(len(roots))]
@@ -198,12 +200,8 @@ def build_cards(hair, count=120, width=0.012, columns=8, seed=0):
     loop_v = np.empty(len(me.loops), np.int32)
     me.loops.foreach_get("vertex_index", loop_v)
     uv.uv.foreach_set("vector", np.array(uvs, np.float32)[loop_v].ravel())
-    ob = bpy.data.objects.get(me.name)
-    if ob is None:
-        ob = bpy.data.objects.new(me.name, me)
-        bpy.context.scene.collection.objects.link(ob)
-    else:
-        ob.data = me
+    ob = bpy.data.objects.new(me.name, me)
+    bpy.context.scene.collection.objects.link(ob)
     return ob, len(idx), len(faces)
 
 
@@ -277,7 +275,7 @@ def render_atlas(name, columns=8, res=1024, out="//textures", seed=0, color=(0.1
 
 
 def card_material(name, bc_path):
-    mat = bpy.data.materials.get("M_" + name) or bpy.data.materials.new("M_" + name)
+    mat = bpy.data.materials.new("M_" + name)
     nt = mat.node_tree
     bsdf = bx.node(nt, "BSDF_PRINCIPLED")
     tex = bx.node(nt, "TEX_IMAGE") or nt.nodes.new("ShaderNodeTexImage")
@@ -301,8 +299,10 @@ def run(surface=None, cards=None, mask=None, density=2000.0, children=100000.0, 
     if not cards:
         raise ValueError("give --surface (groom) or --cards HAIR_OBJECT")
     hair = bpy.data.objects[cards]
+    if hair.type != "CURVES" or card_width <= 0 or atlas_columns < 1 or atlas_res < 4:
+        raise ValueError("use a hair curves object, positive card width, atlas columns and resolution")
     ob, n_cards, quads = build_cards(hair, card_count, card_width, atlas_columns, seed)
-    paths = render_atlas(cards + "Card", atlas_columns, atlas_res, out, seed)
+    paths = render_atlas(bpy.path.clean_name(cards) + "Card", atlas_columns, atlas_res, out, seed)
     mat = card_material(cards + "Card", paths["BC"])
     ob.data.materials.clear()
     ob.data.materials.append(mat)

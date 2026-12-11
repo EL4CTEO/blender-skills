@@ -13,6 +13,7 @@ Usage:
   MCP: import make_lods; print(make_lods.run(objects=["SM_Crate"], ratios=[0.5, 0.2]))
 """
 import os
+import re
 import sys
 from math import radians
 
@@ -63,15 +64,39 @@ def run(objects=None, ratios=None, symmetry=False, do_cleanup=False, rename=Fals
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
     ratios = ratios or [0.5, 0.25, 0.125]
+    if mode == "collapse" and any(not 0 < ratio <= 1 for ratio in ratios):
+        raise ValueError("each collapse ratio must be in (0, 1]")
+    if mode == "planar" and angles and any(not 0 <= a <= 180 for a in angles):
+        raise ValueError("planar angles are degrees in [0, 180]")
     if mode == "planar":  # one LOD per angle (default: one per ratio, 5/10/20/40/60 degrees)
         angles = [radians(a) for a in (angles or [min(5 * 2 ** k, 60) for k in range(len(ratios))])]
         ratios = [None] * len(angles)
     out = {}
     skipped = []
-    for src in bx.objects(objects):
-        base = src.name.split("_LOD")[0]
+    sources = bx.objects(objects)
+    if not sources:
+        raise ValueError("no source meshes to simplify")
+    plans = {}
+    for src in sources:
+        if src.type != "MESH" or re.search(r"_LOD[1-9]\d*$", src.name, re.I):
+            raise ValueError(f"{src.name}: use the original mesh or LOD0 as source")
+        base = re.sub(r"_LOD0$", "", src.name)
+        if base in plans:
+            raise ValueError(f"multiple sources for {base}")
+        if do_cleanup and src.data.shape_keys:
+            raise ValueError(f"{src.name}: topology cleanup would invalidate shape keys")
+        for i in range(0 if rename else 1, len(ratios) + 1):
+            old = bpy.data.objects.get(f"{base}_LOD{i}")
+            if old and old != src and (i == 0 or not bx.owns(old, "make_lods")
+                                       or old.children or len(old.users_scene) != 1
+                                       or old.name not in bpy.context.scene.objects):
+                raise ValueError(f"{old.name} already exists outside this LOD chain. Rename it before rebuilding")
+        plans[base] = src
+    for base, src in plans.items():
         rec = {}
         if do_cleanup:
+            if src.data.users > 1:
+                src.data = src.data.copy()
             rec["cleanup_removed_verts"] = cleanup(src)
         if rename and not src.name.endswith("_LOD0"):
             src.name = f"{base}_LOD0"
@@ -86,24 +111,27 @@ def run(objects=None, ratios=None, symmetry=False, do_cleanup=False, rename=Fals
             name = f"{base}_LOD{i}"
             old = bpy.data.objects.get(name)
             if old:
-                bpy.data.objects.remove(old)
+                mesh = old.data
+                bpy.data.objects.remove(old, do_unlink=True)
+                if mesh and not mesh.users:
+                    bpy.data.meshes.remove(mesh)
             lod = src.copy()
-            lod.data = src.data.copy()
-            lod.name = lod.data.name = name
+            lod.name = name
+            bx.tag(lod, "make_lods")
             for c in [col] if col else src.users_collection:
                 c.objects.link(lod)
             # apply existing modifiers into the copy, then decimate
             dg = bpy.context.evaluated_depsgraph_get()
             me = bpy.data.meshes.new_from_object(src.evaluated_get(dg))
-            old_me, lod.data = lod.data, me
-            bpy.data.meshes.remove(old_me)
+            lod.data = me
             me.name = name
             lod.modifiers.clear()
             d = lod.modifiers.new("Decimate", "DECIMATE")
             _configure(d, mode, i, ratio, angles[i - 1] if mode == "planar" else None, symmetry)
             with bpy.context.temp_override(object=lod, active_object=lod, selected_objects=[lod],
                                            selected_editable_objects=[lod]):
-                bpy.ops.object.modifier_apply(modifier=d.name)
+                if bpy.ops.object.modifier_apply(modifier=d.name) != {"FINISHED"}:
+                    raise RuntimeError(f"Decimate did not apply to {name}")
             lod.hide_set(True)
             lod.hide_render = True
             rec[f"LOD{i}"] = bx.mesh_tris(lod, evaluated=False)

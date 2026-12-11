@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Add-on Development"
+  short_description: "Build extensions and test registration cleanup"
+  default_prompt: "Use $blender-addon-development to check the extension manifest and packaged code and report any defects before installation."

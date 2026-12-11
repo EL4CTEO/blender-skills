@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Export"
+  short_description: "Choose export settings for engines, web and AR"
+  default_prompt: "Use $blender-export-pipelines to prepare the requested export and record axes, units, included objects and animation settings."

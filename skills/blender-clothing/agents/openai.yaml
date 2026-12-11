@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Clothing"
+  short_description: "Fit garments and test body clipping across poses"
+  default_prompt: "Use $blender-clothing to check this outfit for body penetration through the animation and show the worst poses."

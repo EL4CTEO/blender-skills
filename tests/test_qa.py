@@ -114,8 +114,18 @@ def test_roblox_profile_flags_open_mesh_and_ngons():
     p = fx.plane("Flat")
     r = _qa().run(objects=["Flat"], profile="roblox", uv=False)
     assert r["objects"]["Flat"]["boundary_edges"] == 4
-    assert any("watertight" in w for w in r["warnings"])
+    assert any("watertight" in error for error in r["errors"])
     assert p
+
+
+def test_incomplete_qa_and_extra_roblox_uv_sets_fail_review():
+    c = fx.unwrap(fx.cube("SM_Box", location=(0, 0, 1)))
+    c.data.materials.append(bpy.data.materials.new("M_Box"))
+    r = _qa().run(objects=[c.name], max_tris=1)
+    assert r["ok"] and not r["pass"] and not r["errors"] and "zfighting" in r["skipped"], r
+    c.data.uv_layers.new(name="Lightmap")
+    r = _qa().run(objects=[c.name], profile="roblox")
+    assert not r["pass"] and any("one UV set" in e for e in r["errors"]), r
 
 
 def test_review_shots_renders_sheet():

@@ -50,6 +50,8 @@ def _find(arm, role, side=None):
                 continue
             cands.append(pb)
     cands.sort(key=lambda p: (0 if "_fk" in p.name else 1, p.name.lower().startswith("def-"), len(p.name)))
+    if not cands and role == "spine":
+        return next((pb for pb in arm.pose.bones if pb.name.lower() in {"chest", "spine"}), None)
     return cands[0] if cands else None
 
 
@@ -57,7 +59,8 @@ def _rotate(arm, pb, axis, deg):
     """Rotate a pose bone about a WORLD axis through its head (rig-agnostic: ignores bone roll)."""
     bpy.context.view_layer.update()
     head = pb.head.copy()
-    R = Matrix.Rotation(math.radians(deg), 4, Vector(axis))
+    local_axis = arm.matrix_world.to_quaternion().inverted() @ Vector(axis)
+    R = Matrix.Rotation(math.radians(deg), 4, local_axis)
     pb.matrix = Matrix.Translation(head) @ R @ Matrix.Translation(-head) @ pb.matrix
     bpy.context.view_layer.update()
 
@@ -74,24 +77,57 @@ POSES = {  # frame -> list of (role, side, world axis, degrees); L side is +X wh
 }
 
 
+def _restore(arm):
+    act = arm.get("_bas_stress_action")
+    if not act:
+        return False
+    sc = bpy.context.scene
+    ad = arm.animation_data
+    if ad and ad.action == act:
+        for pb in arm.pose.bones:
+            pb.matrix_basis = Matrix()
+        ad.action = arm.get("_bas_previous_action")
+        if ad.action:
+            slot = next((s for s in ad.action.slots if s.identifier == arm.get("_bas_previous_slot")), None)
+            if slot:
+                ad.action_slot = slot
+    for bone, value in arm.get("_bas_previous_fk", {}).items():
+        if bone in arm.pose.bones:
+            arm.pose.bones[bone]["IK_FK"] = value
+    if (sc.frame_start, sc.frame_end) == (1, 50):
+        sc.frame_start, sc.frame_end = arm["_bas_previous_range"]
+    for key in ("_bas_stress_action", "_bas_previous_action", "_bas_previous_range",
+                "_bas_previous_slot", "_bas_previous_fk"):
+        if key in arm:
+            del arm[key]
+    if not act.users and bx.owns(act, "stress_poses"):
+        bpy.data.actions.remove(act)
+    sc.frame_set(sc.frame_current, subframe=sc.frame_subframe)
+    return True
+
+
 def run(armature=None, clear=False, **_):
     bx.object_mode()
     arm = bpy.data.objects[armature]
-    act = bpy.data.actions.get("QA_Stress")
+    if arm.type != "ARMATURE":
+        raise ValueError(f"{armature} must be an armature")
+    restored = _restore(arm)
     if clear:
-        if act:
-            bpy.data.actions.remove(act)
-        for pb in arm.pose.bones:
-            pb.matrix_basis = Matrix()
-        return {"ok": True, "cleared": True}
+        return {"ok": True, "cleared": restored}
+    sc = bpy.context.scene
+    ad = arm.animation_data_create()
+    if ad.action:
+        arm["_bas_previous_action"] = ad.action
+        if ad.action_slot:
+            arm["_bas_previous_slot"] = ad.action_slot.identifier
+    arm["_bas_previous_range"] = [sc.frame_start, sc.frame_end]
+    arm["_bas_previous_fk"] = {pb.name: pb["IK_FK"] for pb in arm.pose.bones if "IK_FK" in pb}
     for pb in arm.pose.bones:  # Rigify: switch limbs to FK so FK controls drive the pose
         for k in ("IK_FK",):
             if k in pb.keys():
                 pb[k] = 1.0
-    if act:
-        bpy.data.actions.remove(act)
-    arm.animation_data_create()
-    act = bpy.data.actions.new("QA_Stress")
+    act = bx.tag(bpy.data.actions.new("QA_Stress"), "stress_poses")
+    arm["_bas_stress_action"] = act
     arm.animation_data.action = act
     found = {}
     bx.select_only([arm])
@@ -112,11 +148,10 @@ def run(armature=None, clear=False, **_):
                     pb.keyframe_insert(path, frame=frame)
     finally:
         bpy.ops.object.mode_set(mode="OBJECT")
-    sc = bpy.context.scene
     sc.frame_start, sc.frame_end = 1, 50
     missing = [k for k, v in found.items() if v is None]
     if len(missing) == len(found):
-        bpy.data.actions.remove(act)
+        _restore(arm)
         raise ValueError("no limb/spine bones recognised (Rigify, Mixamo, UE, Roblox R15 or .L/.R names); "
                          "rename bones or pose manually")
     return {"ok": True, "action": act.name, "frames": list(POSES), "bones_used": found,

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Workflows"
+  short_description: "Plan multi-stage assets and production shots"
+  default_prompt: "Use $blender-workflow-recipes to plan the shortest route from these source files to the requested deliverable with checks at each handoff."

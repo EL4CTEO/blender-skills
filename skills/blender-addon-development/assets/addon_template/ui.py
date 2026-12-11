@@ -8,6 +8,10 @@ class MYTOOL_PT_main(bpy.types.Panel):
     bl_region_type = "UI"
     bl_category = "My Tool"  # sidebar (N) tab
 
+    @classmethod
+    def poll(cls, context):
+        return context.scene is not None
+
     def draw(self, context):
         s = context.scene.my_tool
         col = self.layout.column(align=True)

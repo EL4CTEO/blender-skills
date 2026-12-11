@@ -47,6 +47,7 @@ def requires_gpu():
 
 
 def main():
+    print(f"TESTING Blender {bpy.app.version_string} ({bpy.app.build_hash.decode()})", flush=True)
     flt = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv and sys.argv[-1] != "--" else ""
     passed, failed, skipped = 0, [], 0
     for f in sorted(HERE.glob("test_*.py")):
@@ -62,7 +63,7 @@ def main():
             try:
                 getattr(mod, name)()
                 passed += 1
-                print(f"PASS {full} ({time.time() - t:.1f}s)")
+                print(f"PASS {full} ({time.time() - t:.1f}s)", flush=True)
             except Exception as e:
                 if type(e).__name__ == "Skip":  # tests import run_all as a 2nd module: match by name
                     skipped += 1
@@ -71,6 +72,9 @@ def main():
                 failed.append(full)
                 print(f"FAIL {full}\n{traceback.format_exc(limit=4)}")
     print(f"\n{passed} passed, {len(failed)} failed, {skipped} skipped")
+    if not (passed or skipped or failed):
+        print(f"FAIL no tests matched {flt!r}", flush=True)
+        sys.exit(1)
     if failed:
         sys.exit(1)
 

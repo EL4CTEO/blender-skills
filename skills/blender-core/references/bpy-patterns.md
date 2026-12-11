@@ -1,4 +1,4 @@
-# bpy patterns (Blender 5.2, each block runs standalone; CI executes them)
+# Standalone bpy patterns for Blender 5.2 LTS and 5.3
 
 ## Create a mesh from data (fastest, no operators)
 ```python
@@ -24,7 +24,7 @@ bm.to_mesh(me); bm.free()
 ```
 In Edit Mode use `bm = bmesh.from_edit_mesh(me)` … `bmesh.update_edit_mesh(me)` and don't free it.
 
-## numpy bulk read/write (100x faster than Python loops)
+## Bulk coordinate reads and writes with NumPy
 ```python
 import bpy, numpy as np
 me = bpy.data.meshes.new("NP"); me.from_pydata([(0,0,0),(1,0,0),(0,1,0)], [], [(0,1,2)])

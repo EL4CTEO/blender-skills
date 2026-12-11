@@ -39,3 +39,24 @@ def test_presets_and_srgb_color_override():
     r = m.run(name="M_Red", preset="plastic", color=(1, 0, 0))
     bsdf = next(n for n in bpy.data.materials["M_Red"].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     assert abs(bsdf.inputs["Base Color"].default_value[0] - 1) < 1e-6
+
+
+def test_bake_suffixes_and_shared_materials_survive_import():
+    m = skill_module("blender-pbr-materials", "build_pbr_material")
+    ob = fx.cube("Panel")
+    other = bpy.data.objects.new("Instance", ob.data)
+    bpy.context.scene.collection.objects.link(other)
+    old = bpy.data.materials.new("M_Panel")
+    old.node_tree.nodes.new("ShaderNodeTexNoise")
+    ob.data.materials.append(old)
+    _img("T_Panel_BC", (0.25, 0.5, 0.75, 1))
+    _img("T_Panel_A", (0.4, 0.4, 0.4, 1))
+    paths = [str(TMP / "tex" / f"T_Panel_{suffix}.png") for suffix in ("A", "BC")]
+    result = m.run(name="M_Panel", textures=paths, objects=["Panel"])
+    assert result["maps"] == {"basecolor": "T_Panel_BC.png", "opacity": "T_Panel_A.png"}, result
+    assert other.active_material == old and ob.active_material != old and len(old.node_tree.nodes) == 3
+    try:
+        m.run(name="M_Panel", textures="//absent-directory", objects=["Instance"])
+    except FileNotFoundError:
+        pass
+    assert other.active_material == old and len(old.node_tree.nodes) == 3

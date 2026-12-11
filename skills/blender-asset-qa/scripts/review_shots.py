@@ -47,7 +47,7 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
         raise ValueError("nothing to render")
     views = views or ["front", "right", "top", "three_quarter"]
     sc = bpy.context.scene
-    out = bpy.path.abspath(out) if out else os.path.join(
+    out = os.path.abspath(bpy.path.abspath(out)) if out else os.path.join(
         os.path.dirname(bpy.data.filepath) or tempfile.gettempdir(), "review_sheet.png")
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 
@@ -57,11 +57,19 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
                  fp=r.filepath, cam=sc.camera, light=sh.light, color=sh.color_type,
                  cavity=sh.show_cavity, outline=sh.show_object_outline, transp=r.film_transparent)
     hidden = {o: o.hide_render for o in sc.objects}
+    colors = {o: tuple(o.color) for o in obs if mode == "wire" and o.type == "MESH"}
+    settings = r.image_settings
+    media = getattr(settings, "media_type", None)
+    fmt, channels, depth = settings.file_format, settings.color_mode, settings.color_depth
+    compositing, sequencer, border = r.use_compositing, r.use_sequencer, r.use_border
+    aspect = r.pixel_aspect_x, r.pixel_aspect_y
     temp = []
     try:
         for o in sc.objects:
             o.hide_render = o not in obs
         r.engine = "BLENDER_WORKBENCH"
+        r.use_compositing = r.use_sequencer = r.use_border = False
+        r.pixel_aspect_x = r.pixel_aspect_y = 1.0
         r.resolution_x = r.resolution_y = res
         r.resolution_percentage = 100
         r.film_transparent = False
@@ -105,7 +113,8 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
             cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
             p = os.path.splitext(out)[0] + f"_{v}.png"
             r.filepath = p
-            bpy.ops.render.render(write_still=True)
+            if bpy.ops.render.render(write_still=True) != {"FINISHED"} or not os.path.isfile(p):
+                raise RuntimeError(f"review render failed: {p}")
             paths.append(p)
 
         # tile into a contact sheet
@@ -138,6 +147,14 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
                 bpy.data.cameras.remove(data)
         for o, h in hidden.items():
             o.hide_render = h
+        for o, color in colors.items():
+            o.color = color
+        if media is not None:
+            settings.media_type = media
+        settings.file_format = fmt
+        settings.color_mode, settings.color_depth = channels, depth
+        r.use_compositing, r.use_sequencer, r.use_border = compositing, sequencer, border
+        r.pixel_aspect_x, r.pixel_aspect_y = aspect
         r.engine, r.resolution_x, r.resolution_y = saved["engine"], saved["rx"], saved["ry"]
         r.resolution_percentage, r.filepath, sc.camera = saved["pct"], saved["fp"], saved["cam"]
         r.film_transparent = saved["transp"]

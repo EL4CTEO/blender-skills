@@ -1,59 +1,54 @@
 ---
 name: blender-asset-qa
-description: Mandatory review gate for any mesh or asset created or edited in Blender. Detects z-fighting, floating/detached parts, inverted or inconsistent normals, non-manifold/open geometry, degenerate faces, duplicate verts, n-gons, unapplied scale, UV problems, bad skin weights, material/texture errors, and renders multi-angle review sheets. Use before calling any modeling, export or delivery task done.
+description: Inspect a Blender mesh for z-fighting, floating parts, flipped normals, holes, UV defects, skin weights and missing textures. Use to review geometry or produce multi-angle visual checks before delivery.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Asset QA (review gate)
+# Mesh and asset review
 
-Never assume a generated or edited mesh is correct. Check it with numbers, then look at it.
+Inspect one coherent asset at a time. Include parts whose contacts matter. Exclude unused high-poly sources, cages, cutters and alternate LODs. A book and its cover can be checked together. A row of unrelated props will produce meaningless separation reports.
 
-## Procedure
-1. **Automated check**, passing one asset's objects together:
-   `scripts/qa_check.py -- --objects Body Head Hat --profile game`
-   Profiles: `game` (default), `render` (lenient), `print` (watertight required), `roblox` (20k tris/mesh, watertight, no n-gons, ≤4 influences).
-2. **Fix every `errors` entry** (table below), then re-run until `"pass": true`. Each warning must be either fixed or explicitly accepted, with the reason reported to the user.
-3. **Visual check, always**:
-   - Live: MCP `look` with `mode="angles"` on the targets, once in `material`/`solid` shading and once in `wireframe`. Use `xray` for internals.
-   - Headless: `scripts/review_shots.py -- --objects ... --mode random` (one color per object, which makes detached pieces obvious), then `--mode wire` for topology. Open the returned PNG.
-4. Report: tris per object, issues fixed, and remaining accepted warnings.
+## Get measurements and images
 
-## What each finding means → fix
-| Finding | Cause | Fix |
-|---|---|---|
-| `zfighting` A<->B | two surfaces facing the same way within `--eps` (1 mm) that overlap | delete the hidden duplicate, or offset ≥ 2–5 mm along the normal, or boolean/merge them |
-| `back_to_back` | faces touching with opposite normals (boxes glued face-to-face) | delete the hidden faces (wasted tris, bake artifacts) |
-| `floating` | island/object not touching any other part within `--tol` | move it to make contact (snap), bridge it, or join and merge. If floating is intended (sparks, UI), check it separately |
-| `enclosed` | part fully inside another, not touching (eyes, internal mechanics) | usually fine. Confirm it's intended |
-| `inside_out_islands` | closed part with normals pointing in | `mesh.normals_make_consistent(inside=False)` on that part |
-| `inconsistent_normals_edges` | neighbouring faces wound in opposite directions | recalc normals; if it persists, look for non-manifold seams |
-| `nonmanifold_edges` / `wire_edges` | >2 faces per edge, or stray edges | dissolve/delete the extra faces; `delete_loose` |
-| `boundary_edges` | open holes (bad for print/Roblox/bakes) | fill (`fill_holes`/`edge_face_add`) or cap |
-| `degenerate_faces` / `zero_length_edges` | collapsed geometry | `dissolve_degenerate(threshold=1e-4)` |
-| `duplicate_verts` | unwelded seams | `remove_doubles(threshold=1e-4)` (Merge by Distance); check UV seams after |
-| `ngons` | faces with >4 sides | triangulate/quadrangulate locally; n-gons are fine only on flat hard-surface faces that never deform |
-| unapplied/negative scale | object transform | `transform_apply(rotation=True, scale=True)`; negative scale flips normals on export |
-| `uv_maps: 0` / zero-area UV / overlap | missing or bad unwrap | `blender-retopology-uv` |
-| unweighted / >4 influences | skinning | `blender-character-rigging` (`rig_check.py`) |
-| `ground_z` ≠ 0 | asset floats or sinks | move the origin to the bottom and set z = 0 (props) |
-| faces on empty/missing slot | material removed or index out of range | assign a material; engines show grey/magenta |
-| `feeds [...] but is sRGB` | normal/roughness/metal/AO map tagged as color | `image.colorspace_settings.is_data = True` (Non-Color) |
-| missing texture file | broken path, unpacked | relink (`blender-scene-setup` path cleanup) or pack |
-| unused slot / Non-Color base color | leftovers, wrong tag | remove the slot; base color and emission are sRGB |
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend asset.blend --tool qa_check --require-pass -- --objects Body Handle --profile game
+python skills/blender-core/scripts/run_in_blender.py --blend asset.blend --tool review_shots -- --objects Body Handle --mode material --res 512 --out //review/material.png
+python skills/blender-core/scripts/run_in_blender.py --blend asset.blend --tool review_shots -- --objects Body Handle --mode wire --views front right three_quarter --out //review/wire.png
+```
 
-## Manual checks the script can't fully judge
-- **Silhouette and proportions** at the target camera distance. Compare with references and real-world size (`ob.dimensions`).
-- **Shading artifacts**: smoothing on hard edges (needs sharp edges/weighted normals), and pinching at poles on curved surfaces.
-- **Intersections that look wrong** (a leg clipping a seat), even though they're "attached".
-- **Interior/hidden geometry** that wastes tris (use `xray`).
-- **Deformation**: pose the rig at extremes (elbow 140°, knee 150°, shoulder raised) and look for collapsing volume.
-- **Material assignment**: slots and color spaces are checked automatically. Still look at whether each part got the *intended* material.
+Read `ok`, `pass`, `errors`, `warnings`, `skipped` and the per-object counts. `ok` reports execution. A successful review requires no errors and no automatic skips. With `--require-pass` a completed but rejected review exits 3. If asked only to audit, return findings without editing the asset.
 
-## Tuning
-- `--eps` is the z-fight distance. Raise it to 0.005 for large environment scenes, and lower it to 0.0002 for tiny jewelry.
-- `--tol` is the contact tolerance for detached parts. Raise it for chunky kitbash.
-- `--no-modifiers` checks the base mesh. By default the evaluated (modifier) result is checked, which is what gets exported.
-- Above `--max-tris` (300k), the z-fight and floating checks are skipped. Check high-poly sources per part instead.
+| Profile | Intended interpretation |
+|---|---|
+| `game` | Evaluated topology and geometric contact, source UVs, weights, scale and materials. Open boundaries can be intentional. |
+| `render` | Visual problems and missing materials. Tolerates some topology that an engine or printer cannot use. |
+| `print` | Closed, consistent shells with no open boundaries, wire edges or degenerate faces. Separately check wall thickness, clearances and slicer output. |
+| `roblox` | Per-mesh budget, closed topology, one in-range UV set, no n-gons and influence limits. Check avatar or accessory rules separately. |
+
+Inspect the returned `sheet` and individual `views`. Use `random` for part boundaries, `wire` for topology, `solid` for silhouette and `material` for image placement. Workbench material previews do not evaluate the full shader. Compare the final lighting in a real render when appearance matters. Use a live viewport if available.
+
+## Prioritize defects
+
+| Finding | What to check before editing |
+|---|---|
+| `zfighting` | Locate same-facing overlapping planes. Remove duplicates, change the panel construction or give a decal deliberate clearance. |
+| `back_to_back` | Opposite faces can be a valid contact. Delete only hidden surfaces whose removal will not open a required closed shell. |
+| `floating` or `enclosed` | Check intended attachment, origin, parent and gap. Inspect the reported center and part from several angles. Separate eyes, buttons or internal parts can be valid. |
+| `inside_out_islands` or `inconsistent_normals_edges` | Inspect winding, face orientation and internal walls. Correct the affected region and recheck tangents. |
+| Boundary, non-manifold or wire edges | Distinguish an intentional open sheet from a hole or duplicate interior face. Inspect caps before filling. |
+| Duplicate vertices, loose geometry or zero area | Find the smallest intentional gap before choosing a merge distance. Preserve authored seams, split normals and morphs. |
+| Unapplied or negative scale | Check parent and armature transforms before baking. Mirrored transforms can change winding downstream. |
+| Zero-area, missing or overlapping UVs | Check the active layer and whether the set is unique, tiled, mirrored or a lightmap. See `blender-retopology-uv`. |
+| Empty material slot or missing image | Check face assignments, packed images and library-relative paths. Verify scalar maps and normal data are Non-Color. |
+| Unweighted vertices or excessive influences | Inspect deform groups and the Armature modifier with `rig_check`. Confirm weights in extreme poses. |
+
+## State coverage precisely
+
+Geometry checks use evaluated meshes unless `--no-modifiers` is set. UV, material and vertex-group diagnostics use source data. The UV overlap estimate uses a coarse per-mesh raster. It cannot certify a shared atlas. Proximity tests sample triangles and islands, so inspect near-tangent details manually.
+
+`--eps` controls near-coplanar distance and `--tol` controls attachment tolerance in scene units. Match the physical scale of the asset. Above `--max-tris` (300,000 by default) overlap and detachment checks are skipped. Inspect individual parts and neighboring interfaces, or deliberately raise the threshold with sufficient memory. Avoid claiming full coverage from a partial check.
+
+Report concrete defects by object, measured size or triangle count, supported exceptions and residual uncertainty. If repair was requested, rerun on the **saved** result. For exported files use `blender-interchange-qa` as well.

@@ -20,7 +20,7 @@ import sys
 
 import bpy
 from bpy_extras import anim_utils
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402

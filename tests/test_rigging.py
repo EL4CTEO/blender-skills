@@ -44,11 +44,15 @@ def test_rigify_pipeline_bind_check_stress():
 
 def test_proxy_bind_and_fix():
     body, arm = fx.simple_character()
+    body.vertex_groups.new(name="Scalp").add([0], 0.875, "REPLACE")
     bind = skill_module("blender-character-rigging", "bind_mesh")
     r = bind.run(armature="CharRig", meshes=["Char"], method="proxy")["meshes"]["Char"]
     assert r["method"] == "proxy" and r["unweighted_verts"] == 0, r
     chk = skill_module("blender-character-rigging", "rig_check").run(armature="CharRig", fix=True)
     assert chk["skin"]["Char"]["over_4"] == 0
+    assert "Scalp" in chk["skin"]["Char"]["groups_without_bone"]
+    assert body.vertex_groups["Scalp"].weight(0) == 0.875
+    assert chk["skin"]["Char"]["not_normalized"] == 0
 
 
 def test_rig_check_dense_mesh():
@@ -68,6 +72,24 @@ def test_rig_check_dense_mesh():
     chk = skill_module("blender-character-rigging", "rig_check").run(armature="DenseRig", profile="game")
     assert chk["skin"]["Dense"]["verts"] == len(body.data.vertices), chk
     assert chk["skin"]["Dense"]["unweighted"] == 0, chk
+
+
+def test_stress_clear_restores_clip_and_preserves_similarly_named_action():
+    _, arm = fx.simple_character()
+    sc = bpy.context.scene
+    sc.frame_start, sc.frame_end = 5, 120
+    arm.pose.bones["chest"].keyframe_insert("location", frame=1)
+    clip = arm.animation_data.action
+    clip.name = "QA_Stress"
+    original_slot = arm.animation_data.action_slot
+    stress = skill_module("blender-character-rigging", "stress_poses")
+    result = stress.run(armature=arm.name)
+    assert result["action"] != clip.name
+    assert stress.run(armature=arm.name, clear=True)["cleared"]
+    assert (sc.frame_start, sc.frame_end) == (5, 120)
+    assert arm.animation_data.action == clip and arm.animation_data.action_slot == original_slot
+    assert not stress.run(armature=arm.name, clear=True)["cleared"]
+    assert result["action"] not in bpy.data.actions and clip.name in bpy.data.actions
 
 
 def test_bind_tiny_and_huge_rigs_get_real_weights():

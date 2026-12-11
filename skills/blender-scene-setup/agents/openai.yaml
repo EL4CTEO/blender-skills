@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Scene Setup"
+  short_description: "Audit units, links, naming and transforms"
+  default_prompt: "Use $blender-scene-setup to review scene scale, linked libraries, file paths and transforms before I hand off this project."

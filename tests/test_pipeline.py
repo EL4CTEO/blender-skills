@@ -28,6 +28,7 @@ def test_batch_convert_report_script_shard():
     qa = str(ROOT / "skills/blender-asset-qa/scripts/qa_check.py")
     r = bp.run(inp=str(src), op="script", script=qa, kwargs={"uv": False}, shard="0/2")
     assert r["files"] == 2 and all("pass" in x["result"] for x in r["results"]), r
+    assert r["pass"] == all(x["result"]["pass"] for x in r["results"]), r
 
 
 def test_batch_conversion_rejects_input_overwrites_and_output_collisions():
@@ -53,3 +54,24 @@ def test_batch_conversion_rejects_input_overwrites_and_output_collisions():
         assert not result["ok"] and len(result["failed"]) == 1, result
         assert "same output path" in result["results"][0]["error"]
     assert not out.exists()
+
+    qa = str(ROOT / "skills/blender-asset-qa/scripts/qa_check.py")
+    for folder in (first, out):
+        r = bp.run(inp=[str(path) for path in files], op="script", script=qa, save_to=str(folder))
+        assert not r["ok"] and len(r["failed"]) == 2, r
+        assert [path.read_bytes() for path in files] == originals
+    assert not out.exists()
+
+
+def test_batch_propagates_check_rejection_and_does_not_save_execution_failures():
+    fx.cube("SM_Box")
+    path = TMP / "batch_rejected.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True)
+    module = TMP / "batch_probe.py"
+    module.write_text("def run(ok=True): return {'ok': ok, 'pass': False}", encoding="utf-8")
+    bp = skill_module("blender-pipeline-automation", "batch_process")
+    r = bp.run(inp=str(path), op="script", script=str(module))
+    assert r["ok"] and not r["pass"] and r["rejected"] == [str(path)], r
+    dest = TMP / "batch_failed"
+    r = bp.run(inp=str(path), op="script", script=str(module), kwargs={"ok": False}, save_to=str(dest))
+    assert not r["ok"] and r["failed"] == [str(path)] and not dest.exists(), r

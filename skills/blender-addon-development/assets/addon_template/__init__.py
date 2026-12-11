@@ -12,10 +12,21 @@ classes = (
 
 
 def register():
-    for c in classes:
-        bpy.utils.register_class(c)
-    bpy.types.Scene.my_tool = bpy.props.PointerProperty(type=operators.MYTOOL_PG_settings)
-    bpy.types.VIEW3D_MT_object.append(ui.menu_func)
+    if hasattr(bpy.types.Scene, "my_tool"):
+        raise RuntimeError("Scene.my_tool is already registered. Use a unique property name.")
+    registered = []
+    try:
+        for cls in classes:
+            bpy.utils.register_class(cls)
+            registered.append(cls)
+        bpy.types.Scene.my_tool = bpy.props.PointerProperty(type=operators.MYTOOL_PG_settings)
+        bpy.types.VIEW3D_MT_object.append(ui.menu_func)
+    except Exception:
+        if hasattr(bpy.types.Scene, "my_tool"):
+            del bpy.types.Scene.my_tool
+        for cls in reversed(registered):
+            bpy.utils.unregister_class(cls)
+        raise
 
 
 def unregister():

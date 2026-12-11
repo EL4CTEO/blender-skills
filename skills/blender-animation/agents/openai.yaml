@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Animation"
+  short_description: "Retarget motion, bake actions and test loops"
+  default_prompt: "Use $blender-animation to inspect this walk cycle for foot sliding, root drift and a visible pop at the loop boundary."

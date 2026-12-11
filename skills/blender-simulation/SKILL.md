@@ -1,67 +1,49 @@
 ---
 name: blender-simulation
-description: Physics in Blender 5.3 - rigid bodies (density mass, shapes, bake to keys), classic cloth presets and pinning, new node-based Cloth/Hair Dynamics (XPBD, Collider, effectors), Mantaflow fluids, hair curves, GN simulation zones, headless baking. Use for destruction, drapes, flags, falling objects, liquids, smoke, hair motion.
+description: Simulate Blender cloth draping, rigid body collisions, soft fabric, hair dynamics, fluids or smoke. Use for pinning, colliders, cache baking, Geometry Nodes physics and converting motion to keys.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Simulation
+# Simulation and cached motion
 
-The execution model is in `blender-core`. Procedural sim zones are in `blender-geometry-nodes`.
+Establish the frame rate, scale, gravity direction, collision thickness and intended delivery. Check the starting geometry before solver tuning. Intersections, zero-area faces and rapidly moving thin colliders often dominate the result.
 
-## One call
-```
-scripts/sim_setup.py -- --rigid --active Crate1 Crate2 --passive Floor --density 500 --frames 1 120 --bake --to-keys
-scripts/sim_setup.py -- --cloth Flag --preset cotton --pin Pin --colliders Pole --bake
-scripts/sim_setup.py -- --gn-cloth Sheet --colliders Table --set Bendiness=0.5 Stretchiness=0.1 --bake
-```
-`--bake` steps through every frame in order (this works headless for point caches **and** GN simulation zones) and reports final positions and `min_z`, so you can verify contact. `--to-keys` turns rigid-body motion into keyframes for engines.
+## Choose a solver and a test interval
 
-## Choose the solver
-| Need | Use |
+| Need | Approach |
 |---|---|
-| Falling/stacking/destruction | Rigid Body (Bullet). Pre-fracture with Cell Fracture (extension) or GN Voronoi |
-| Clothing, flags, drapes (production-proven) | Classic **Cloth** modifier + Collision modifiers |
-| New node-based cloth/hair, custom forces, procedural setups | **Cloth Dynamics (Experimental)** / **Hair Dynamics** assets (5.2, XPBD) |
-| Liquids, smoke, fire | Mantaflow fluid domain + flow/effector (`fluid.bake_all`) |
-| Hair grooms | Curves objects + hair node assets (`procedural_hair_node_assets`), Hair Dynamics for motion |
-| Growth, trails, custom per-frame logic | GN Simulation zone |
-| Soft jiggle for games | bones with spring/jiggle in-engine, or Wiggle-style constraints baked to keys |
+| Falling rigid props | Rigid Body with simple moving colliders, then transform keys for export |
+| A flag, fabric or drape | Classic Cloth with a pin group, collision surfaces and optional self-collision |
+| Editable procedural cloth or hair | Blender 5.2+ bundled dynamics groups, with compatible colliders and effectors |
+| Liquids, smoke or fire | Mantaflow domain, flows, effectors and a dedicated disk cache |
+| Growth or trails | Geometry Nodes simulation zone with explicit state and a reproducible start frame |
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend props.blend --tool sim_setup -- --rigid --active Crate --passive Floor --density 500 --frames 1 60 --bake --to-keys --save drop.blend
+python skills/blender-core/scripts/run_in_blender.py --blend fabric.blend --tool sim_setup -- --cloth Flag --preset cotton --pin Pin --colliders Pole --frames 1 80 --bake --save cloth.blend
+python skills/blender-core/scripts/run_in_blender.py --blend fabric.blend --tool sim_setup -- --gn-cloth Sheet --colliders Table --set Bendiness=0.5 Stretchiness=0.1 --frames 1 40 --bake --save dynamics.blend
+```
+
+`--bake` in this helper **evaluates frames sequentially in the current process**. It reports the final positions and minimum Z. It does not create a durable disk cache for cloth or simulation zones. `--save` stores the scene setup. For independent frame jobs, write an appropriate cache or baked geometry and verify it after reopening.
 
 ## Rigid bodies
-- Real scale and real mass matter: mass = volume × density (wood 500–700, concrete 2400, steel 7850, plastic 950 kg/m³). The script computes it.
-- Collision shape: `CONVEX_HULL` for dynamic objects (fast, stable), `MESH` only for **passive** concave colliders, and primitives (`BOX`, `SPHERE`, `CAPSULE`) when they fit.
-- Stability: substeps 10 and iterations 10 (set by the script). Use a small collision margin (1 mm). Avoid objects starting interpenetrated.
-- Export: bake to keyframes (`--to-keys`; the built-in `rigidbody.bake_to_keyframes` needs a UI, so the script samples `matrix_world` itself), then export the actions (`blender-export-pipelines`).
 
-## Classic cloth
-- Presets (from Blender's): cotton, denim, leather, rubber, silk. The mesh needs even quad density (2–5 cm edges for clothing). Use a subdivided plane or retopologized garment, never ngons.
-- **Pinning**: vertex group with weight 1 = pinned (`settings.vertex_group_mass`). Animate pinned verts with hooks/armature.
-- Collisions: colliders get a `COLLISION` modifier (thickness 1–5 mm), plus self-collision for folds. Raise `quality` (steps) for fast motion.
-- Apply cloth as a shape (`modifier_apply_as_shapekey`) or bake to an Alembic/point cache for render. Games: bake to bones, or apply a static drape.
+- Separate active bodies from passive colliders. Prefer a primitive when it fits and a convex hull for an irregular moving prop. Use mesh collision for a concave static surface when necessary. Confirm the shape selected for each object in `rigid`.
+- Mass is estimated from evaluated volume times density. Check for open surfaces, units and a plausible mass ratio. Start with a low-speed drop or stack. Compare `result.<object>.min_z` to the actual floor height, then inspect the first contact, rebound and rest.
+- For tunneling, compare travel per substep with wall thickness. Improve proxy thickness or increase substeps. For jitter, check collision margins, interpenetration, solver iterations and scale.
+- `--to-keys` samples active world matrices, removes the rigid bodies from those objects and keys translation and quaternion rotation. Use an export copy. Check parent motion, constraints and the reopened animation before delivery.
 
-## Node-based dynamics (5.2, experimental)
-- Assets live in `datafiles/assets/nodes/geometry_nodes_dynamics_assets.blend`: `Cloth Dynamics (Experimental)`, `Hair Dynamics`, `Collider`, `Set Effector`, `Custom Force`, `Custom Effector`. The script appends them.
-- Cloth inputs include `Pin Group` (attribute), `Stretchiness`, `Bendiness`, `Substeps` (5), `Constraint Steps` (15), `Mass`, `Friction`, `Collision Radius`, `Linear Damping`, `Gravity`, `Tearing` (+ mode/threshold), `Effectors Collection`, `Effectors` (bundle).
-- Colliders: put a `Collider` modifier on each collider object and add those objects to the collection fed into `Effectors Collection` (the script does both).
-- Hair: Add → Empty Hair sets up the surface + `Capture Rest Geometry`. Hair Dynamics reads the rest/deformed surface through geometry bundles.
-- Limits (5.2): no self-collision yet, no built-in wind/turbulence (build a `Custom Force`). Interfaces may change, so pin the Blender version in production.
-- The solver itself (`GeometryNodeXPBDSolver`) takes a `World` bundle, `Delta Time`, `Substeps`, `Constraint Iterations`. Building directly on it is advanced; start from the assets.
+## Fabric and hair
 
-## Fluids (Mantaflow) quick setup
-Domain object (`FLUID` modifier `fluid_type="DOMAIN"`, `domain_type="LIQUID"|"GAS"`), resolution 64 preview / 128–256 final, cache directory set and `cache_type="ALL"` for headless; flow objects `fluid_type="FLOW"` (`flow_type` LIQUID/SMOKE/FIRE, `flow_behavior` INFLOW/GEOMETRY); obstacles `EFFECTOR`. Bake with `bpy.ops.fluid.bake_all()` under a context override with the domain active. This is slow. Test at low resolution first.
+Use roughly even face sizes and enough resolution for the desired fold wavelength. Test a low-resolution proxy first. Verify `--pin` names a populated group and that hooks or armatures move the pinned vertices before simulation. Compare cloth density and stiffness under the same timestep using `cotton`, `silk`, `denim`, `leather` or `rubber`.
 
-## Rules
-- Simulations are frame-rate and scale dependent. Set `scene.render.fps` and the scale before tuning.
-- Always bake before rendering/exporting, and never rely on viewport playback order.
-- GN simulation zones: bake per modifier (`mod.bakes`, `object.geometry_node_bake_single`), or step frames sequentially (script) in background.
-- Point caches in background: stepping frames from `frame_start` fills the cache. `ptcache.bake_all(bake=True)` needs a valid context.
-- Verify with `look(mode="frames")` plus the numbers (`min_z` ≈ the collider top = contact, no tunnelling).
+For the node system the script appends Cloth Dynamics and Collider assets. Inspect their installed inputs before assigning `--set Name=value`. Test stretch, collision radius, damping and constraint steps one at a time. Verify self-collision support on the target build. For hair, confirm the emitter's rest geometry and root attachment with `blender-hair-grooming`.
 
-## Gotchas
-- Objects tunnelling through colliders: thin colliders, too few substeps, or too-fast motion. Thicken, raise substeps/quality, or use a bigger collision distance.
-- Exploding cloth at frame 1: starting interpenetration or a zero-area face. Run `blender-asset-qa`, offset the start.
-- Rigid body world cache ranges are separate from the scene range (the script syncs them).
-- Changing anything (frame range, settings) invalidates caches. Re-bake.
+## Durable caches
+
+For Mantaflow set the domain to liquid or gas and identify flows and obstacles. Use a unique cache directory per variant. Start with a small domain and a preview resolution. For an ALL cache, invoke `bpy.ops.fluid.bake_all()` with the domain active and check the returned operator status and files. A point cache or Geometry Nodes bake uses its own operator and data model.
+
+After a change to topology, simulation inputs, frame rate or range, rebuild the affected cache. Reopen a copy in a fresh process, jump directly to a middle frame and compare it with sequential playback. Report the cache location, actual baked interval and whether random-access playback was verified.

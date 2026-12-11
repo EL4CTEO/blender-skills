@@ -84,6 +84,18 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         frames=None, bake=False, to_keys=False, **_):
     bx.object_mode()
     sc = bpy.context.scene
+    if frames and frames[0] > frames[1]:
+        raise ValueError("the simulation end must follow the start")
+    if rigid and not (active or passive):
+        raise ValueError("--rigid needs named --active or --passive objects")
+    if active and passive and any(n in passive for n in active):
+        raise ValueError("an object cannot be both an active and a passive rigid body")
+    if to_keys and not (bake and rigid and active):
+        raise ValueError("--to-keys needs --rigid --active NAME --bake")
+    if pin:
+        for mesh in (cloth, gn_cloth):
+            if mesh and pin not in bpy.data.objects[mesh].vertex_groups:
+                raise ValueError(f"{mesh}: pin group {pin!r} not found")
     if frames:
         sc.frame_start, sc.frame_end = frames
     out = {"ok": True}
@@ -98,7 +110,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         rbw.substeps_per_frame, rbw.solver_iterations = 10, 10
         rec = {}
         for kind, names in (("ACTIVE", active or []), ("PASSIVE", passive or [])):
-            for ob in bx.objects(names):
+            for ob in bx.objects(names) if names else ():
                 if ob.rigid_body is None:
                     with _ctx(ob):
                         bpy.ops.rigidbody.object_add(type=kind)
@@ -109,7 +121,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
                 rb.friction, rb.restitution = friction, bounce
                 rb.use_margin, rb.collision_margin = True, 0.001
                 if kind == "ACTIVE":
-                    rb.mass = max(_volume(ob) * density, 0.01)
+                    rb.mass = max(_volume(ob) * sc.unit_settings.scale_length ** 3 * density, 0.01)
                 rec[ob.name] = {"type": kind, "shape": rb.collision_shape, "mass": round(rb.mass, 3)}
         out["rigid"] = rec
     if cloth:
@@ -154,7 +166,8 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         out["colliders"] = colliders
     if bake:
         # step through frames in order: works for point caches AND GN simulation zones headless
-        keyed = [bpy.data.objects[n] for n, r in out.get("rigid", {}).items() if r["type"] == "ACTIVE"]             if rigid and to_keys else []
+        keyed = [bpy.data.objects[n] for n, r in out.get("rigid", {}).items()
+                 if r["type"] == "ACTIVE" and to_keys]
         mats = {o: [] for o in keyed}
         for f in range(sc.frame_start, sc.frame_end + 1):
             sc.frame_set(f)
@@ -177,6 +190,8 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
             zs = [(ev.matrix_world @ v.co).z for v in ev.data.vertices] if ev.type == "MESH" else [0]
             res[n] = {"loc": bx.r(tuple(ev.matrix_world.translation), 3), "min_z": round(min(zs), 3)}
         out["final_frame"] = sc.frame_end
+        out["evaluation"] = "sequential"
+        out["disk_cache_written"] = False
         out["result"] = res
     return out
 
@@ -184,8 +199,8 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
 if __name__ == "__main__":
     p = bx.parser(__doc__)
     p.add_argument("--rigid", action="store_true")
-    p.add_argument("--active", nargs="*", default=None)
-    p.add_argument("--passive", nargs="*", default=None)
+    p.add_argument("--active", nargs="+", default=None)
+    p.add_argument("--passive", nargs="+", default=None)
     p.add_argument("--shape", default="CONVEX_HULL", choices=["CONVEX_HULL", "MESH", "BOX", "SPHERE", "CAPSULE",
                                                              "CYLINDER", "CONE", "COMPOUND"])
     p.add_argument("--density", type=float, default=500.0, help="kg/m3 (wood 500, concrete 2400, steel 7850)")

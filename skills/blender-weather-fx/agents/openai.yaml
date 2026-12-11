@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Weather Effects"
+  short_description: "Layer rain, snow, wet surfaces and lightning"
+  default_prompt: "Use $blender-weather-fx to create a looping rain pass and check the roof contacts, backlight and frame boundary."

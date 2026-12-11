@@ -1,6 +1,6 @@
 import bpy
 import fixtures as fx
-from run_all import skill_module
+from run_all import TMP, skill_module
 
 SCATTER = {
     "name": "GN_Scatter",
@@ -58,6 +58,77 @@ def test_describe():
     dist = d["nodes"]["GeometryNodeDistributePointsOnFaces"]
     assert any(s[0] == "Density" for s in dist["inputs"]) and "distribute_method" in dist["props"]
     assert "operation" in d["nodes"]["ShaderNodeMath"]["props"]
+
+
+def test_image_texture_color_space_patch_166995():
+    """5.3.0 read byte sRGB as data. 5.3.1 restores linearized color in Geometry Nodes."""
+    g = skill_module("blender-geometry-nodes", "gn_builder")
+    ob = fx.plane("Sample")
+    path = str(TMP / "gn_color.png")
+    fixture = bpy.data.images.new("Mid", width=8, height=8, is_data=True)
+    fixture.pixels[:] = [0.5, 0.25, 0.25, 1.0] * 64
+    fixture.filepath_raw, fixture.file_format = path, "PNG"
+    fixture.save()
+    bpy.data.images.remove(fixture)
+    for space in ("Non-Color", "sRGB"):
+        image = bpy.data.images.load(path, check_existing=False)
+        image.colorspace_settings.name = space
+        spec = {"name": "GN_Sample", "inputs": [["Geometry", "GEOMETRY"]],
+                "outputs": [["Geometry", "GEOMETRY"]],
+                "nodes": {"image": ["GeometryNodeImageTexture", {}, {"Image": image.name, "Vector": [0.5, 0.5, 0]}],
+                          "store": ["GeometryNodeStoreNamedAttribute", {"data_type": "FLOAT_COLOR", "domain": "POINT"},
+                                    {"Name": "sample"}]},
+                "links": [["in.Geometry", "store.Geometry"], ["image.Color", "store.Value"],
+                          ["store.Geometry", "out.Geometry"]]}
+        result = g.run(spec=spec, apply_to=ob.name)
+        evaluated = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        red = evaluated.data.attributes["sample"].data[0].color[0]
+        affected = bpy.app.version == (5, 3, 0)
+        expected = 0.502 if space == "Non-Color" or affected else 0.216
+        assert abs(red - expected) < 0.01, (space, red, bpy.app.version)
+        assert any("166995" in w for w in result.get("node_warnings", [])) == affected
+
+
+def test_invalid_specs_do_not_damage_a_working_graph():
+    g = skill_module("blender-geometry-nodes", "gn_builder")
+    ob = fx.plane("Tile")
+    g.run(spec=REPEAT, apply_to="Tile", set=["Count=1"])
+    original = ob.modifiers[0].node_group
+    before = len(bpy.data.node_groups)
+    for spec, values in ((dict(REPEAT, links=[["in.Geometry", "sub.NotASocket"]]), []),
+                         (REPEAT, ["Typo=1"]), (REPEAT, ["Count=invalid"])):
+        try:
+            g.run(spec=spec, apply_to="Tile", set=values)
+        except (ValueError, KeyError, TypeError):
+            pass
+        else:
+            raise AssertionError("an invalid spec was accepted")
+        assert len(bpy.data.node_groups) == before
+        assert len(ob.modifiers) == 1 and ob.modifiers[0].node_group == original
+        assert len(original.links) == len(REPEAT["links"])
+        assert len(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons) == 4
+    artist = bpy.data.node_groups.new("Handmade", "GeometryNodeTree")
+    artist.nodes.new("GeometryNodeMeshCube")
+    try:
+        g.run(spec=dict(REPEAT, name=artist.name))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unexpected replacement")
+    assert len(artist.nodes) == 1
+
+
+def test_material_and_collection_inputs_resolve_by_type():
+    g = skill_module("blender-geometry-nodes", "gn_builder")
+    ob = fx.plane("Tile")
+    material = bpy.data.materials.new("Stone")
+    collection = bpy.data.collections.new("Props")
+    spec = dict(REPEAT, inputs=[*REPEAT["inputs"], ["Surface", "MATERIAL"], ["Library", "COLLECTION"]])
+    g.run(spec=spec, apply_to=ob.name, set=["Surface=Stone", "Library=Props"])
+    mod = ob.modifiers[0]
+    for key, value in (("Surface", material), ("Library", collection)):
+        socket = mod.node_group.interface.items_tree[key]
+        assert getattr(mod.properties.inputs, socket.identifier).value == value
 
 
 def test_reference_recipes_build_and_evaluate():

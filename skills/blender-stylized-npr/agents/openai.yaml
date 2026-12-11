@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Toon Shading"
+  short_description: "Set up cel bands, ink contours and Line Art"
+  default_prompt: "Use $blender-stylized-npr to test a two-band cel look and inspect line thickness and edge breaks in the camera render."

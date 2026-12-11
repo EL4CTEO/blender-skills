@@ -78,6 +78,25 @@ def run(object=None, action=None, frames=None, tol_deg=0.5, tol_m=0.001, root_mo
     if not object:
         raise ValueError("--object is required")
     ob = bpy.data.objects[object]
+    sc = bpy.context.scene
+    before = sc.frame_current, sc.frame_subframe
+    original = ob.animation_data
+    old_action = original.action if original else None
+    old_slot = original.action_slot if original else None
+    try:
+        return _inspect(ob, action, frames, tol_deg, tol_m, root_motion, fix)
+    finally:
+        if action and ob.animation_data:
+            if original is None:
+                ob.animation_data_clear()
+            else:
+                original.action = old_action
+                if old_slot is not None:
+                    original.action_slot = old_slot
+        sc.frame_set(before[0], subframe=before[1])
+
+
+def _inspect(ob, action, frames, tol_deg, tol_m, root_motion, fix):
     ad = ob.animation_data
     if action:
         ob.animation_data_create()
@@ -86,9 +105,15 @@ def run(object=None, action=None, frames=None, tol_deg=0.5, tol_m=0.001, root_mo
         if ad.action_slot is None:
             ad.action_slot = next(iter(ad.action_suitable_slots), None)
     if ad is None or ad.action is None:
-        raise ValueError(f"{object} has no action")
+        raise ValueError(f"{ob.name} has no action")
     act = ad.action
+    if not ad.action_slot or act.is_empty:
+        raise ValueError(f"{act.name}: no usable animation slot on {ob.name}")
+    if root_motion and (ob.type != "ARMATURE" or root_motion not in ob.pose.bones):
+        raise ValueError(f"unknown root-motion bone: {root_motion}")
     f0, f1 = (int(frames[0]), int(frames[1])) if frames else (int(round(v)) for v in act.frame_range)
+    if f1 <= f0:
+        raise ValueError("the loop end must follow the start frame")
     pops, hitch = _check(ob, f0, f1, tol_deg, tol_m, root_motion)
     res = {"ok": True, "object": ob.name, "action": act.name, "frames": [f0, f1], "loops": not pops,
            "pops": pops[:10], "hitches": hitch[:10]}
@@ -102,14 +127,14 @@ def run(object=None, action=None, frames=None, tol_deg=0.5, tol_m=0.001, root_mo
         for fc in cb.fcurves:
             if fc.data_path == f'pose.bones["{root_motion}"].location' and fc.array_index in ground:
                 continue  # root travel is the point of a root-motion clip
-            fc.keyframe_points.insert(f1, fc.evaluate(f0), options={"REPLACE", "FAST"})
+            fc.keyframe_points.insert(f1, fc.evaluate(f0), options={"FAST"})
             fc.update()
             n += 1
         pops2, hitch2 = _check(ob, f0, f1, tol_deg, tol_m, root_motion)
         res.update(fixed_curves=n, loops=not pops2, pops=pops2[:10], hitches=hitch2[:10])
     if res["hitches"]:
         res["note"] = "speed changes across the seam: match the tangents (Graph Editor, auto-clamped/cyclic) or re-pose frame 2/N-1"
-    bpy.context.scene.frame_set(f0)
+    res["pass"] = res["loops"] and not res["hitches"]
     return res
 
 

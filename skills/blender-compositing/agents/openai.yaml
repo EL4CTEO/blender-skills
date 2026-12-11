@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Compositing"
+  short_description: "Inspect effects, composite plates and grade renders"
+  default_prompt: "Use $blender-compositing to inspect the current effect order and compare a reversible grade with the original render."

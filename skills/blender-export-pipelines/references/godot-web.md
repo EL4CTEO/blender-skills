@@ -19,4 +19,4 @@
 - KTX2/Basis textures (big GPU memory savings), 5.3+ in Blender: `--preset web --set export_image_add_compressed_images=true export_compressed_images_type=KTX2` (writes `KHR_texture_basisu`; add `export_compressed_images_fallback=true` for a PNG fallback).
 - Further compression outside Blender: `gltf-transform optimize in.glb out.glb --texture-compress ktx2`, `gltfpack -cc -tc` (the Blender exporter can call gltfpack: `export_use_gltfpack`).
 - three.js: `GLTFLoader` + `MeshoptDecoder`/`DRACOLoader`/`KTX2Loader`. Set `renderer.outputColorSpace = SRGBColorSpace` and tone mapping (`AgX`/`Neutral`) to match Blender's view transform (Khronos PBR Neutral ↔ `NeutralToneMapping`).
-- Validate with the Khronos glTF Validator and view in https://gltf-viewer.donmccurdy.com or model-viewer.
+- Check the result with a local Khronos glTF Validator and the actual runtime loader. Keep private assets local.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Video Editing"
+  short_description: "Sequence shots, mix audio and solve camera motion"
+  default_prompt: "Use $blender-video-editing to inspect the edit, verify transitions and audio sync, and check the exported duration."

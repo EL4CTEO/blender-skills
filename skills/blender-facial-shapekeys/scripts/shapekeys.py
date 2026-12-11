@@ -59,13 +59,17 @@ def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=N
         style="arkit", **_):
     bx.object_mode()
     ob = bpy.data.objects[mesh]
+    if ob.type != "MESH":
+        raise ValueError(f"{mesh} is not a mesh")
+    if not ob.data.shape_keys and not any((create, split, mirror, drivers)):
+        return {"ok": True, "mesh": ob.name, "keys": 0, "unsculpted": [], "max_offset": {}}
     kbs = _keys(ob)
     out = {"ok": True, "mesh": ob.name}
     if create:
         names = ARKIT if create == "arkit" else VISEMES
         made = [n for n in names if n not in kbs]
         for n in made:
-            ob.shape_key_add(name=n, from_mix=False)
+            ob.shape_key_add(name=n, from_mix=False).value = 0.0
         out["created"] = len(made)
     if split:
         src = _get(kbs, split)
@@ -75,7 +79,10 @@ def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=N
         w_left = np.clip(0.5 + x / (2 * max(falloff, 1e-6)), 0, 1)  # character left = +X
         names = ((f"{split}Left", f"{split}Right") if style == "arkit" else (f"{split}.L", f"{split}.R"))
         for nm, w in zip(names, (w_left, 1 - w_left)):
-            kb = kbs.get(nm) or ob.shape_key_add(name=nm, from_mix=False)
+            kb = kbs.get(nm)
+            if kb is None:
+                kb = ob.shape_key_add(name=nm, from_mix=False)
+                kb.value = 0.0
             kb.data.foreach_set("co", (basis + delta * w[:, None]).ravel())
         out["split"] = list(names)
     if mirror:
@@ -84,43 +91,51 @@ def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=N
             if "Right" in mirror else mirror.replace(".L", ".R") if ".L" in mirror else mirror.replace(".R", ".L")
         if target == mirror:
             raise ValueError("key name has no Left/Right/.L/.R side")
-        old = kbs.get(target)
-        if old:
-            ob.shape_key_remove(old)
-        ob.active_shape_key_index = list(kbs).index(src)
-        with bpy.context.temp_override(object=ob, active_object=ob):
-            bpy.ops.object.shape_key_add(from_mix=False)
-        new = ob.active_shape_key
+        previous = ob.active_shape_key_index
+        new = kbs.get(target)
+        if new is None:
+            new = ob.shape_key_add(name=target, from_mix=False)
+            new.value = 0.0
         new.data.foreach_set("co", _co(src).ravel())
-        new.name = target
-        with bpy.context.temp_override(object=ob, active_object=ob):
-            res = bpy.ops.object.shape_key_mirror(use_topology=False)
+        ob.active_shape_key_index = list(kbs).index(new)
+        try:
+            with bpy.context.temp_override(object=ob, active_object=ob):
+                res = bpy.ops.object.shape_key_mirror(use_topology=False)
+                if res != {"FINISHED"}:
+                    raise RuntimeError(f"mirror failed on {mesh}")
+        finally:
+            ob.active_shape_key_index = previous
         out["mirrored"] = {"from": mirror, "to": target, "op": list(res)}
     if drivers:
         ctrl = bpy.data.objects.get(drivers) or bpy.data.objects.new(drivers, None)
         if ctrl.name not in bpy.context.scene.objects:
             bpy.context.scene.collection.objects.link(ctrl)
-        n = 0
+        n, skipped = 0, []
+        ad = ob.data.shape_keys.animation_data
+        driven = {fc.data_path for fc in ad.drivers} if ad else set()
         for kb in list(kbs)[1:]:
-            ctrl[kb.name] = 0.0
+            if kb.path_from_id("value") in driven:
+                skipped.append(kb.name)
+                continue
+            if kb.name not in ctrl:
+                ctrl[kb.name] = 0.0
             ui = ctrl.id_properties_ui(kb.name)
             ui.update(min=0.0, max=1.0, soft_min=0.0, soft_max=1.0)
-            kb.driver_remove("value")
             fc = kb.driver_add("value")
             d = fc.driver
             d.type = "AVERAGE"
             v = d.variables.new()
             v.type = "SINGLE_PROP"
             v.targets[0].id = ctrl
-            v.targets[0].data_path = f'["{kb.name}"]'
+            v.targets[0].data_path = f'["{bpy.utils.escape_identifier(kb.name)}"]'
             n += 1
-        out["drivers"] = {"controller": ctrl.name, "count": n}
+        out["drivers"] = {"controller": ctrl.name, "count": n, "already_driven": skipped}
     if report or not any((create, split, mirror, drivers)):
         basis = _co(kbs[0])
         rows = {}
         for kb in list(kbs)[1:]:
             d = np.linalg.norm(_co(kb) - basis, axis=1)
-            rows[kb.name] = round(float(d.max()), 5)
+            rows[kb.name] = round(float(d.max(initial=0)), 7)
         out["keys"] = len(kbs) - 1
         out["unsculpted"] = [k for k, v in rows.items() if v < 1e-6]
         out["max_offset"] = {k: v for k, v in rows.items() if v >= 1e-6}

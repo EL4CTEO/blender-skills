@@ -38,3 +38,68 @@ def test_lookdev_turntable_and_studio():
     rb = skill_module("blender-rendering", "render_batch")
     out = rb.run(engine="BLENDER_WORKBENCH", res=(48, 48), out=str(TMP / "tt" / "t_####"), frames="1,12")
     assert len(out["files"]) == 2
+
+
+def test_movie_paths_duration_and_restored_render_settings():
+    sc = bpy.context.scene
+    cam = _camera()
+    fx.cube("Block")
+    rb = skill_module("blender-rendering", "render_batch")
+    sc.frame_start, sc.frame_end, sc.frame_step = 4, 42, 3
+    sc.frame_set(9, subframe=0.5)
+    sc.render.filepath = "//original/####"
+    previous = (sc.render.engine, sc.render.image_settings.file_format, sc.cycles.device)
+    for name in ("action.mp4", "shot_####", "movie"):
+        out = rb.run(engine="CYCLES", format="MP4", res=(64, 48), percent=100,
+                     frames="1-3", device="CPU", samples=1, out=str(TMP / name))
+        path, = out["files"]
+        assert os.path.isfile(path) and os.path.getsize(path) > 0, out
+        expected = {"action.mp4": "action.mp4", "shot_####": "shot_0001-0003.mp4", "movie": "movie.mp4"}
+        assert os.path.basename(path) == expected[name], out
+        clip = bpy.data.movieclips.load(path)
+        assert clip.frame_duration == 3 and tuple(clip.size) == (64, 48), out
+        bpy.data.movieclips.remove(clip)
+        assert (sc.frame_start, sc.frame_end, sc.frame_step) == (4, 42, 3)
+        assert sc.frame_current == 9 and sc.frame_subframe == 0.5 and sc.camera == cam
+        assert sc.render.filepath == "//original/####"
+        assert (sc.render.engine, sc.render.image_settings.file_format, sc.cycles.device) == previous
+
+
+def test_invalid_ranges_and_failed_renders_are_not_successes():
+    sc = bpy.context.scene
+    _camera()
+    rb = skill_module("blender-rendering", "render_batch")
+    for frames in ("8-4", "1,4", "1-9:2", ""):
+        try:
+            rb.run(frames=frames, format="MP4", out=str(TMP / "bad.mp4"))
+        except ValueError:
+            continue
+        raise AssertionError(frames)
+    original = sc.render.engine, sc.render.filepath, sc.frame_current
+    from unittest import mock
+    for result in ({"CANCELLED"}, {"FINISHED"}):
+        target = TMP / "stale.png"
+        target.write_bytes(b"old")
+        with mock.patch.object(rb, "bpy", wraps=bpy) as wrapped:
+            wrapped.context = bpy.context
+            wrapped.path = bpy.path
+            wrapped.ops.render.render.return_value = result
+            try:
+                rb.run(engine="CYCLES", frames="2", out=str(target), device="CPU")
+            except RuntimeError as err:
+                assert "stale.png" in str(err)
+            else:
+                raise AssertionError("an old file must not count as a successful render")
+        assert (sc.render.engine, sc.render.filepath, sc.frame_current) == original
+
+
+def test_still_filenames_multi_camera_and_frame_stride():
+    sc = bpy.context.scene
+    a = _camera()
+    b = _camera()
+    rb = skill_module("blender-rendering", "render_batch")
+    result = rb.run(engine="CYCLES", frames="0-3:2", out=str(TMP / "take_##.png"), res=(64, 48),
+                    samples=1, device="CPU", cameras=[a.name, b.name])
+    assert len(result["files"]) == 6 and sc.camera == b
+    assert {os.path.basename(p) for p in result["files"]} == {
+        f"{bpy.path.clean_name(cam.name)}_take_{f:02d}.png" for cam in (a, b) for f in (0, 2, 3)}

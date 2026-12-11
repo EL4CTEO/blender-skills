@@ -13,7 +13,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
@@ -27,17 +27,6 @@ def _bounds(obs):
     lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
     hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
     return lo, hi
-
-
-def _clear():
-    for o in [o for o in bpy.data.objects if o.name.startswith(PREFIX)]:
-        data = o.data
-        bpy.data.objects.remove(o)
-        if data is not None and data.users == 0:
-            for coll in (bpy.data.lights, bpy.data.cameras, bpy.data.meshes):
-                if data.name in coll and coll[data.name] == data:
-                    coll.remove(data)
-                    break
 
 
 def _area(name, power, size, loc, target, col, color=(1, 1, 1)):
@@ -71,7 +60,7 @@ def _backdrop(lo, hi, col):
     bev.width, bev.segments, bev.limit_method = w * 0.25, 16, "ANGLE"
     for p in me.polygons:
         p.use_smooth = True
-    mat = bpy.data.materials.new(PREFIX + "Backdrop")
+    mat = bx.tag(bpy.data.materials.new(PREFIX + "Backdrop"), "turntable")
     bsdf = bx.node(mat.node_tree, "BSDF_PRINCIPLED")
     bsdf.inputs["Base Color"].default_value = (0.18, 0.18, 0.18, 1)  # 18% grey
     bsdf.inputs["Roughness"].default_value = 0.8
@@ -84,9 +73,14 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
         backdrop=False, elevation=15.0, **_):
     bx.object_mode()
     obs = bx.objects(objects, types=("MESH", "CURVE", "FONT", "CURVES", "ARMATURE"))
+    obs = [ob for ob in obs if not bx.owns(ob, "turntable")]
     if not obs:
         raise ValueError("nothing to frame: pass --objects or add a visible mesh")
-    _clear()
+    if not 1 <= lens or frames < 1:
+        raise ValueError("use a positive frame count and focal length of at least 1 mm")
+    if rig in ("hdri", "both") and (not hdri or not os.path.isfile(bpy.path.abspath(hdri))):
+        raise ValueError("an HDRI rig needs an existing --hdri image")
+    bx.clear_generated("turntable")
     sc = bpy.context.scene
     col = bpy.data.collections.get(PREFIX + "Lookdev") or bpy.data.collections.new(PREFIX + "Lookdev")
     if col.name not in sc.collection.children:
@@ -99,9 +93,8 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
     col.objects.link(pivot)
     cam_d = bpy.data.cameras.new(PREFIX + "Cam")
     cam_d.lens = lens
-    fov = 2 * math.atan(cam_d.sensor_width / (2 * lens))  # horizontal (sensor_fit AUTO, landscape)
-    aspect = sc.render.resolution_x / sc.render.resolution_y
-    fov = min(fov, 2 * math.atan(math.tan(fov / 2) / aspect)) if aspect >= 1 else fov * aspect
+    corner = cam_d.view_frame(scene=sc)[0]
+    fov = 2 * math.atan(min(abs(corner.x), abs(corner.y)) / abs(corner.z))
     dist = radius / math.sin(fov / 2) * 1.1  # fits the bounding sphere on the narrower axis
     cam_d.clip_start, cam_d.clip_end = dist / 100, dist * 20
     cam = bpy.data.objects.new(PREFIX + "Cam", cam_d)
@@ -121,7 +114,9 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
             loc = center + Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))) * d
             rigged.append(_area(name, key_power * k, radius * size, loc, center, col))
             nlights += 1
-    world = sc.world or bpy.data.worlds.new("World")
+    world = sc.world
+    if not bx.owns(world, "turntable") or world.users > 1:
+        world = bx.tag(bpy.data.worlds.new(PREFIX + "World"), "turntable")
     sc.world = world
     wt = world.node_tree
     bg = bx.node(wt, "BACKGROUND")
@@ -133,20 +128,23 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
         bg.inputs["Strength"].default_value = hdri_strength
         nlights += 1
     else:
-        for l in list(bg.inputs["Color"].links):
-            wt.links.remove(l)
+        for link in list(bg.inputs["Color"].links):
+            wt.links.remove(link)
         bg.inputs["Color"].default_value = (0.05, 0.05, 0.05, 1)
         bg.inputs["Strength"].default_value = 1.0 if rig == "hdri" else 0.5
     if out_n and not out_n.inputs["Surface"].is_linked:
         wt.links.new(bg.outputs["Background"], out_n.inputs["Surface"])
     if backdrop:
         rigged.append(_backdrop(lo, hi, col))
+    bx.tag(pivot, "turntable")
+    for ob in rigged:
+        bx.tag(ob, "turntable")
     bpy.context.view_layer.update()  # pivot matrix must be evaluated before parenting
     for o in rigged:  # camera, lights and backdrop orbit together; the asset stays untouched
         o.parent = pivot
         o.matrix_parent_inverse = pivot.matrix_world.inverted()
-    if frames and frames > 1:
-        sc.frame_start, sc.frame_end = 1, frames
+    sc.frame_start, sc.frame_end = 1, frames
+    if frames > 1:
         pivot.rotation_euler = (0, 0, 0)
         pivot.keyframe_insert("rotation_euler", index=2, frame=1)
         pivot.rotation_euler = (0, 0, 2 * math.pi)  # full turn lands on frame N+1

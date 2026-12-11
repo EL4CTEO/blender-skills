@@ -84,9 +84,10 @@ class _G:
 
 
 def build_group():
-    ng = bpy.data.node_groups.get(GROUP) or bpy.data.node_groups.new(GROUP, "ShaderNodeTree")
-    ng.nodes.clear()
-    ng.interface.clear()
+    ng = next((g for g in bpy.data.node_groups if bx.owns(g, KEY)), None)
+    if ng is not None:
+        return ng
+    ng = bx.tag(bpy.data.node_groups.new(GROUP, "ShaderNodeTree"), KEY)
     for nm, kind, d in (("Base Color", "Color", (0.8, 0.8, 0.8, 1)), ("Roughness", "Float", 0.5),
                         ("Metallic", "Float", 0.0), ("Curvature", "Float", 0.5), ("AO", "Float", 1.0),
                         ("Wear", "Float", 0.0), ("Grime", "Float", 0.0), ("Dust", "Float", 0.0),
@@ -195,13 +196,9 @@ def curvature_attribute(ob, width=0.02, gain=1.0):
     c = np.clip(0.5 + c * gain * 2.0, 0.0, 1.0).astype(np.float32)
     at = me.attributes.get(ATTR) or me.attributes.new(ATTR, "FLOAT", "POINT")
     at.data.foreach_set("value", c)
+    me["_bas_" + ATTR] = True
     edge = float(np.median(np.linalg.norm(co[ed[0::2]] - co[ed[1::2]], axis=1))) if len(ed) else 0.0
     return c, edge
-
-
-def _out(node, ident):
-    """Output socket by identifier. Names are not unique (Mix has Result x3 for Float/Vector/Color)."""
-    return next((s for s in node.outputs if s.identifier == ident), None) or node.outputs[ident]
 
 
 def _src(sock):
@@ -213,12 +210,14 @@ def _src(sock):
 
 
 def _image_node(nt, name, path, uv, x, y):
-    node = nt.nodes.get(name) or nt.nodes.new("ShaderNodeTexImage")
+    node = bx.layer_node(nt, name, "ShaderNodeTexImage", KEY)
     node.name, node.location = name, (x, y)
-    node.image = bpy.data.images.load(bpy.path.abspath(path), check_existing=True)
-    node.image.colorspace_settings.is_data = True  # masks are data, never sRGB
+    filename = os.path.abspath(bpy.path.abspath(path))
+    if not node.image or bpy.path.abspath(node.image.filepath) != filename or not node.image.colorspace_settings.is_data:
+        node.image = bpy.data.images.load(filename, check_existing=False)
+        node.image.colorspace_settings.is_data = True
     if uv:
-        m = nt.nodes.get(name + "_uv") or nt.nodes.new("ShaderNodeUVMap")
+        m = bx.layer_node(nt, name + "_uv", "ShaderNodeUVMap", KEY)
         m.name, m.uv_map, m.location = name + "_uv", uv, (x - 200, y)
         nt.links.new(m.outputs["UV"], node.inputs["Vector"])
     return node.outputs["Color"]
@@ -233,19 +232,18 @@ def _apply_mat(mat, ng, vals, curv_map, ao_map, uv):
         x, y = bsdf.location.x - 280, bsdf.location.y
         if gn is None:  # first application: remember the originals
             record[bsdf.name] = {k: _src(bsdf.inputs[k]) for k in WRAPPED}
-            gn = nt.nodes.new("ShaderNodeGroup")
+            gn = bx.layer_node(nt, gname, "ShaderNodeGroup", KEY)
             gn.name, gn.label, gn.node_tree, gn.location = gname, "TX Layers", ng, (x, y)
-        # (re)wire on every run: re-running rebuilds the group, which recreates its sockets and drops links
         for k, src in record[bsdf.name].items():
             if "node" in src and src["node"] in nt.nodes:
-                nt.links.new(_out(nt.nodes[src["node"]], src["out"]), gn.inputs[k])
+                nt.links.new(bx.output_socket(nt.nodes[src["node"]], src["out"]), gn.inputs[k])
             else:
                 gn.inputs[k].default_value = src["value"]
             nt.links.new(gn.outputs[k], bsdf.inputs[k])
         if curv_map:
             nt.links.new(_image_node(nt, TAG + "curv", curv_map, uv, x - 260, y - 420), gn.inputs["Curvature"])
         else:
-            at = nt.nodes.get(TAG + "attr") or nt.nodes.new("ShaderNodeAttribute")
+            at = bx.layer_node(nt, TAG + "attr", "ShaderNodeAttribute", KEY)
             at.name, at.attribute_type, at.attribute_name = TAG + "attr", "GEOMETRY", ATTR
             at.location = x - 260, y - 420
             nt.links.new(at.outputs["Fac"], gn.inputs["Curvature"])
@@ -256,40 +254,28 @@ def _apply_mat(mat, ng, vals, curv_map, ao_map, uv):
     mat[KEY] = json.dumps(record)
 
 
-def _remove_mat(mat):
-    nt = mat.node_tree
-    record = json.loads(mat.get(KEY, "{}"))
-    for bname, socks in record.items():
-        bsdf = nt.nodes.get(bname)
-        if bsdf is None:
-            continue
-        for k, src in socks.items():
-            s = bsdf.inputs[k]
-            for lk in list(s.links):
-                nt.links.remove(lk)
-            if "node" in src and src["node"] in nt.nodes:
-                nt.links.new(_out(nt.nodes[src["node"]], src["out"]), s)
-            elif "value" in src:
-                s.default_value = src["value"]
-    for nd in [nd for nd in nt.nodes if nd.name.startswith(TAG)]:
-        nt.nodes.remove(nd)
-    if KEY in mat:
-        del mat[KEY]
-
-
 def run(objects=None, wear=0.0, grime=0.0, dust=0.0, rust=0.0, breakup=0.3, scale=0.1,
         under_color=(0.56, 0.57, 0.58), under_metallic=1.0, under_roughness=0.35,
         grime_color=(0.22, 0.19, 0.15), dust_color=(0.71, 0.67, 0.6), curvature_map=None, ao_map=None,
         uv=None, edge_width=0.02, gain=1.0, remove=False, **_):
     bx.object_mode()
     obs = [o for o in bx.objects(objects) if o.type == "MESH"]
-    mats = {s.material for o in obs for s in o.material_slots if s.material and s.material.node_tree}
+    if not obs:
+        raise ValueError("choose at least one mesh")
+    if not remove and (curvature_map or ao_map):
+        for path in (curvature_map, ao_map):
+            if path and not os.path.isfile(bpy.path.abspath(path)):
+                raise ValueError(f"missing mask: {path}")
+        for ob in obs:
+            if not ob.data.uv_layers or (uv and uv not in ob.data.uv_layers):
+                raise ValueError(f"{ob.name}: --curvature-map and --ao-map need a valid UV map")
+    mats = bx.layer_materials(obs, KEY, remove, ATTR if remove or not curvature_map else None)
+    bx.check_layer_links(mats, KEY, TAG)
     if remove:
         for m in mats:
-            _remove_mat(m)
+            bx.remove_layer(m, KEY)
         for o in obs:
-            if ATTR in o.data.attributes:
-                o.data.attributes.remove(o.data.attributes[ATTR])
+            bx.remove_attribute(o.data, ATTR)
         return {"ok": True, "removed": sorted(m.name for m in mats), "objects": [o.name for o in obs]}
     res = {"ok": True, "objects": [o.name for o in obs], "materials": sorted(m.name for m in mats)}
     no_mat = [o.name for o in obs if not any(s.material for s in o.material_slots)]
@@ -298,17 +284,16 @@ def run(objects=None, wear=0.0, grime=0.0, dust=0.0, rust=0.0, breakup=0.3, scal
     if not curvature_map:
         coarse, stats = [], {}
         for o in obs:
-            c, edge = curvature_attribute(o, edge_width, gain)
+            unit = bpy.context.scene.unit_settings.scale_length
+            c, edge = curvature_attribute(o, edge_width / unit, gain)
             stats[o.name] = {"convex_verts_pct": round(float((c > 0.65).mean()) * 100, 1),
                              "concave_verts_pct": round(float((c < 0.35).mean()) * 100, 1)}
-            if edge > 4 * edge_width:
+            if edge * unit > 4 * edge_width:
                 coarse.append(o.name)
         res["curvature"] = stats
         if coarse:
             res["note"] = (f"{coarse}: low vertex density, wear spreads over whole faces. Bake a curvature "
                            "map (bake_maps.py --maps normal curvature) and pass --curvature-map")
-    elif any(not o.data.uv_layers for o in obs):
-        raise ValueError("--curvature-map/--ao-map need a UV map")
     ng = build_group()
     vals = {"Wear": wear, "Grime": grime, "Dust": dust, "Rust": rust, "Breakup": breakup, "Scale": scale,
             "Under Color": _lin(under_color), "Under Metallic": under_metallic,

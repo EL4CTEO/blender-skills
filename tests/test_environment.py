@@ -93,3 +93,69 @@ def test_kit_check_flags_and_fixes():
     assert np.allclose(wall.scale, 1, atol=1e-5) and math.isclose(wall.dimensions.x, 4, abs_tol=1e-4), (
         tuple(wall.scale), tuple(wall.dimensions))
     assert np.allclose(wall.location, (-1.7, 0.0, 0.0), atol=1e-4)  # geometry stayed, origin moved to its min corner
+
+
+def test_terrain_preserves_existing_mesh_and_separates_scatter_collections():
+    tr = skill_module("blender-environment-kits", "terrain")
+    artist = fx.cube("Terrain")
+    try:
+        tr.run(res=17)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an artist mesh must not be cleared")
+    assert len(artist.data.vertices) == 8
+    sc = bpy.context.scene
+    sc.render.image_settings.media_type = "VIDEO"
+    sc.render.image_settings.file_format = "FFMPEG"
+    tr.run(size=100, res=33, height=2, name="Ground", export_heightmap=str(TMP / "height.png"))
+    assert sc.render.image_settings.media_type == "VIDEO" and sc.render.image_settings.file_format == "FFMPEG"
+    _trees()
+    stones = bpy.data.collections.new("Stones")
+    sc.collection.children.link(stones)
+    rock = fx.cube("Rock")
+    stones.objects.link(rock)
+    scatter = skill_module("blender-environment-kits", "scatter")
+    first = scatter.run(target="Ground", collection="Trees", density=0.01)
+    second = scatter.run(target="Ground", collection="Stones", density=0.01)
+    assert first["instances"] and second["instances"] and set(second["by_source"]) == {"Rock"}, second
+
+
+def test_centimeter_scene_uses_meter_inputs_masks_and_placement_files():
+    scene = bpy.context.scene
+    scene.unit_settings.scale_length = 0.01
+    terrain = skill_module("blender-environment-kits", "terrain")
+    terrain.run(size=24, height=2, res=17)
+    target = bpy.data.objects["Terrain"]
+    target.location.z = 100
+    bpy.context.view_layer.update()
+    assert np.allclose(target.dimensions, (2400, 2400, 200)), target.dimensions
+    _trees()
+    original = bpy.data.node_groups.new("ENV_Scatter", "GeometryNodeTree")
+    scatter = skill_module("blender-environment-kits", "scatter")
+    path = str(TMP / "centimeters.json")
+    result = scatter.run(target=target.name, collection="Trees", density=0.25, min_distance=1.2,
+                         max_slope=90, height_max=1.5, export_points=path)
+    assert result["samples"] > 5 and 0 < result["per_m2"] <= 0.4, result
+    assert result["height_range"][1] <= 1.501 and not original.nodes, result
+    with open(path, encoding="utf-8") as handle:
+        rows = json.load(handle)["instances"]
+    coords = np.array([row["location"] for row in rows])
+    assert max(np.abs(coords[:, 0])) <= 12.01 and 1 <= min(coords[:, 2]) <= max(coords[:, 2]) <= 2.501
+    assert min(np.linalg.norm(coords[i+1:] - co, axis=1).min() for i, co in enumerate(coords[:-1])) >= 1.19
+    wall = fx.cube("SM_Box", size=200)
+    check = skill_module("blender-environment-kits", "kit_check")
+    kit = check.run(objects=[wall.name], grid=0.5, pivot="center")
+    assert kit["pass"] and kit["pieces"][wall.name]["dims_m"] == [2, 2, 2], kit
+
+
+def test_terrain_reports_colliding_maps_before_touching_the_source():
+    path = TMP / "terrain-input.png"
+    path.write_bytes(b"untouched")
+    try:
+        skill_module("blender-environment-kits", "terrain").run(heightmap=str(path), export_splat=str(path))
+    except ValueError as exc:
+        assert "separate paths" in str(exc)
+    else:
+        raise AssertionError("overwriting the height input must be rejected")
+    assert path.read_bytes() == b"untouched" and "Terrain" not in bpy.data.objects

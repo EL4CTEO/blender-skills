@@ -22,7 +22,7 @@ import _bpyx as bx  # noqa: E402
 
 
 def _material(name, image, color):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat = bpy.data.materials.new(name)
     nt = mat.node_tree
     bsdf = bx.node(nt, "BSDF_PRINCIPLED")
     bsdf.inputs["Roughness"].default_value = 0.5
@@ -74,6 +74,8 @@ def run(target=None, at=None, image=None, color=(0.8, 0.8, 0.8), size=0.5, rotat
     bx.object_mode()
     if not target or at is None:
         raise ValueError("--target and --at are required")
+    if size <= 0 or offset <= 0 or subdiv < 1:
+        raise ValueError("use a positive size, offset and subdivision count")
     tgt = bpy.data.objects[target]
     tev = tgt.evaluated_get(bpy.context.evaluated_depsgraph_get())
     ok, loc, nrm, _i = tev.closest_point_on_mesh(tgt.matrix_world.inverted() @ Vector(at))
@@ -109,7 +111,7 @@ def run(target=None, at=None, image=None, color=(0.8, 0.8, 0.8), size=0.5, rotat
         ob.data.update()
         bpy.context.view_layer.update()
         gaps = _gaps(ob, tgt)
-    res = {"ok": True, "decal": name, "target": target, "size_m": bx.r([w, h], 3), "offset_m": offset, "subdiv": subdiv,
+    res = {"ok": True, "decal": ob.name, "target": target, "size_m": bx.r([w, h], 3), "offset_m": offset, "subdiv": subdiv,
            "gap_min_m": round(min(gaps), 5) if gaps else None, "gap_max_m": round(max(gaps), 5) if gaps else None}
     if gaps and max(gaps) > offset * 3:
         res["warning"] = "decal lifts off the surface (gaps > 3x offset): smaller --size, or split it"

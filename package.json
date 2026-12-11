@@ -1,7 +1,7 @@
 {
   "name": "@el4cteo/blender-skills",
-  "version": "1.4.3",
-  "description": "28 tested Blender skills for AI coding agents (Claude Code, Codex, OpenCode, Gemini CLI, Copilot, Cursor): npx @el4cteo/blender-skills installs them.",
+  "version": "2.0.0",
+  "description": "32 Blender skills and 45 headless tools for AI coding agents. Build, animate, render and verify assets in Blender 5.2 LTS and 5.3.",
   "bin": {
     "blender-skills": "cli/blender-skills.js"
   },
@@ -11,6 +11,7 @@
     "!**/__pycache__",
     "!**/*.pyc",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {

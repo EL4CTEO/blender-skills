@@ -11,7 +11,7 @@ Usage:
   blender -b f.blend -P garment.py -- --body Body (--group Torso | --zmin 1.0 --zmax 1.5) [--name Shirt]
       [--offset 0.008] [--thickness 0.003] [--subdiv 0] [--max-influences 4] [--hide-body]
       [--drape 0] [--morphs] [--save out.blend]
-  blender -b f.blend -P garment.py -- --check Shirt --body Body
+  blender -b f.blend -P garment.py -- --check Shirt --body Body [--frames 1,10,20,30,40,50]
   MCP: import garment; print(garment.run(body="Body", zmin=1.0, zmax=1.5, name="Shirt", hide_body=True))
 """
 import os
@@ -20,7 +20,6 @@ import sys
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
@@ -49,15 +48,14 @@ def _shell(body, verts, name, offset):
     bmesh.ops.delete(bm, geom=drop, context="FACES")
     for v in bm.verts:
         v.co += v.normal * offset
+    if not bm.faces:
+        bm.free()
+        raise ValueError("the selected region contains no complete faces")
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    ob = bpy.data.objects.get(name)
-    if ob is None:
-        ob = bpy.data.objects.new(name, me)
-        bpy.context.scene.collection.objects.link(ob)
-    else:
-        ob.data = me
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
     ob.matrix_world.identity()
     return ob
 
@@ -75,9 +73,15 @@ def _transfer_weights(garment, body, max_inf):
     with bpy.context.temp_override(object=garment, active_object=garment):
         bpy.ops.object.modifier_move_to_index(modifier=dt.name, index=0)
         bpy.ops.object.modifier_apply(modifier=dt.name)
+        arm = body.find_armature()
+        if arm:
+            deform = {b.name for b in arm.data.bones if b.use_deform}
+            for vg in list(garment.vertex_groups):
+                if vg.name not in deform:
+                    garment.vertex_groups.remove(vg)
+        bpy.ops.object.vertex_group_clean(group_select_mode="ALL", limit=0.001, keep_single=True)
         bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=max_inf)
         bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
-        bpy.ops.object.vertex_group_clean(group_select_mode="ALL", limit=0.001)
 
 
 def _hide_body(body, verts, name, inset=1):
@@ -199,13 +203,34 @@ def penetration(garment, body, tol=0.0005, reach=0.1):
 
 
 def run(body=None, group=None, zmin=None, zmax=None, name="Garment", offset=0.008, thickness=0.003, subdiv=0,
-        max_influences=4, hide_body=False, drape=0, morphs=False, check=None, **_):
+        max_influences=4, hide_body=False, drape=0, morphs=False, check=None, frames=None, **_):
     bx.object_mode()
     if not body:
         raise ValueError("--body is required")
     bod = bpy.data.objects[body]
     if check:
-        return {"ok": True, "garment": check, **penetration(bpy.data.objects[check], bod)}
+        g = bpy.data.objects[check]
+        sc = bpy.context.scene
+        if not frames:
+            info = penetration(g, bod)
+            return {"ok": True, "pass": info["covered_verts"] > 0 and not info["poke_verts"],
+                    "garment": check, **info}
+        before = sc.frame_current, sc.frame_subframe
+        samples = []
+        try:
+            for frame in bx.frame_numbers(frames, sc):
+                sc.frame_set(frame)
+                samples.append({"frame": frame, **penetration(g, bod)})
+        finally:
+            sc.frame_set(before[0], subframe=before[1])
+        failed = [s for s in samples if s["poke_verts"] or not s["covered_verts"]]
+        return {"ok": True, "pass": not failed, "garment": check, "samples": len(samples),
+                "failed_count": len(failed), "failures": failed[:20],
+                "worst": max(samples, key=lambda s: (s["poke_verts"], s["poke_max_m"]))}
+    if frames:
+        raise ValueError("--frames needs --check GARMENT")
+    if name in bpy.data.objects:
+        raise ValueError(f"{name!r} exists. Choose a new --name or --check the existing garment")
     verts = _region(bod, group, zmin, zmax)
     if not verts:
         raise ValueError("region is empty")
@@ -256,5 +281,6 @@ if __name__ == "__main__":
     p.add_argument("--drape", type=int, default=0, help="cloth-sim frames to settle folds (0 = off)")
     p.add_argument("--morphs", action="store_true", help="copy body shape keys as garment shape keys")
     p.add_argument("--check", default=None, help="garment to measure against --body")
+    p.add_argument("--frames", help="check sampled poses, e.g. 1,10,20,30,40,50 or 1-50:5")
     p.add_argument("--save", default=None)
     bx.cli(run, p)

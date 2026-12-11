@@ -44,11 +44,12 @@ def _noise_field(res, size, kind, scale, octaves, seed):
 
 
 def _heightmap(path, res):
-    img = bpy.data.images.load(bpy.path.abspath(path), check_existing=True)
+    img = bpy.data.images.load(bpy.path.abspath(path), check_existing=False)
     img.colorspace_settings.is_data = True
     w, hgt = img.size
     a = np.empty(w * hgt * 4, np.float32)
     img.pixels.foreach_get(a)
+    bpy.data.images.remove(img)
     a = a.reshape(hgt, w, 4)[..., 0]
     yi = np.linspace(0, hgt - 1, res).round().astype(int)
     xi = np.linspace(0, w - 1, res).round().astype(int)
@@ -81,7 +82,9 @@ def _slope_deg(h, cell):
 
 
 def _material(name):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat = bpy.data.materials.get(name)
+    if not bx.owns(mat, "terrain") or mat.users > 1:
+        mat = bx.tag(bpy.data.materials.new(name), "terrain")
     nt = mat.node_tree
     bsdf = bx.node(nt, "BSDF_PRINCIPLED")
     for n in [n for n in nt.nodes if n.name.startswith("ENV_T_")]:
@@ -141,14 +144,15 @@ def _save_png16(path, rgba, res, bw):
     img.pixels.foreach_set(rgba.astype(np.float32).ravel())
     sc = bpy.context.scene
     st, vt = sc.render.image_settings, sc.view_settings.view_transform
-    prev = (st.file_format, st.color_mode, st.color_depth)
+    prev = (st.media_type, st.file_format, st.color_mode, st.color_depth)
+    st.media_type = "IMAGE"
     st.file_format, st.color_mode, st.color_depth = "PNG", "BW" if bw else "RGBA", "16"
     sc.view_settings.view_transform = "Raw"  # write data values, not a display transform
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         img.save_render(path, scene=sc)
     finally:
-        st.file_format, st.color_mode, st.color_depth = prev
+        st.media_type, st.file_format, st.color_mode, st.color_depth = prev
         sc.view_settings.view_transform = vt
         bpy.data.images.remove(img)
     return path
@@ -158,6 +162,21 @@ def run(size=200.0, res=257, height=30.0, type="fbm", scale=80.0, octaves=6, see
         erosion=0, terrace=0.0, flatten=None, material=False, export_heightmap=None, export_splat=None,
         name="Terrain", **_):
     bx.object_mode()
+    if res < 2 or size <= 0 or scale <= 0 or (flatten and flatten[2] <= 0):
+        raise ValueError("use at least two samples per side, positive size, feature scale and flatten radius")
+    if height < 0 or erosion < 0 or terrace < 0 or octaves < 1:
+        raise ValueError("use non-negative height, erosion and terrace with at least one octave")
+    paths = [os.path.normcase(os.path.realpath(bpy.path.abspath(p)))
+             for p in (heightmap, export_heightmap, export_splat) if p]
+    if len(set(paths)) != len(paths):
+        raise ValueError("use separate paths for the source heightmap, height and splat outputs")
+    if ((export_splat and not export_splat.lower().endswith(".png")) or
+            (export_heightmap and not export_heightmap.lower().endswith((".png", ".raw")))):
+        raise ValueError("use .png or .raw for height and .png for splat weights")
+    ob = bpy.data.objects.get(name)
+    if ob and (not bx.owns(ob, "terrain") or ob.type != "MESH" or ob.data.shape_keys or
+               len(ob.users_scene) != 1 or ob.name not in bpy.context.scene.objects):
+        raise ValueError(f"{name!r} is in use. Choose a new --name for the generated terrain")
     cell = size / (res - 1)
     h = _heightmap(heightmap, res) if heightmap else _noise_field(res, size, type, scale, octaves, seed)
     h = (h - h.min()) / max(np.ptp(h), 1e-9) * height
@@ -177,10 +196,13 @@ def run(size=200.0, res=257, height=30.0, type="fbm", scale=80.0, octaves=6, see
         h = target + (h - target) * w
     slope = _slope_deg(h, cell)
     hn = (h - h.min()) / max(np.ptp(h), 1e-9)
-    me = bpy.data.meshes.get(name) or bpy.data.meshes.new(name)
+    me = ob.data if ob else bpy.data.meshes.new(name)
+    if me.users > 1:
+        me = ob.data = me.copy()
     me.clear_geometry()
     me.vertices.add(res * res)
-    me.vertices.foreach_set("co", np.stack([X, Y, h], -1).astype(np.float32).ravel())
+    unit = bpy.context.scene.unit_settings.scale_length
+    me.vertices.foreach_set("co", (np.stack([X, Y, h], -1) / unit).astype(np.float32).ravel())
     q = np.arange(res * res).reshape(res, res)
     quads = np.stack([q[:-1, :-1], q[:-1, 1:], q[1:, 1:], q[1:, :-1]], -1).reshape(-1, 4)
     me.loops.add(quads.size)
@@ -196,9 +218,8 @@ def run(size=200.0, res=257, height=30.0, type="fbm", scale=80.0, octaves=6, see
         at = me.attributes.get(an) or me.attributes.new(an, "FLOAT", "POINT")
         at.data.foreach_set("value", val.astype(np.float32).ravel())
     me.shade_smooth()
-    ob = bpy.data.objects.get(name)
     if ob is None:
-        ob = bpy.data.objects.new(name, me)
+        ob = bx.tag(bpy.data.objects.new(name, me), "terrain")
         bpy.context.scene.collection.objects.link(ob)
     res_d = {"ok": True, "object": ob.name, "size_m": size, "res": res, "cell_m": round(cell, 4),
              "tris": int(len(quads) * 2), "height_range_m": [round(float(h.min()), 3), round(float(h.max()), 3)],

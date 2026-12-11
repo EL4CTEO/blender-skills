@@ -79,9 +79,10 @@ class _G:
 
 
 def build_group():
-    ng = bpy.data.node_groups.get(GROUP) or bpy.data.node_groups.new(GROUP, "ShaderNodeTree")
-    ng.nodes.clear()
-    ng.interface.clear()
+    ng = next((g for g in bpy.data.node_groups if bx.owns(g, KEY)), None)
+    if ng is not None:
+        return ng
+    ng = bx.tag(bpy.data.node_groups.new(GROUP, "ShaderNodeTree"), KEY)
     for nm, kind, d in (("Base Color", "Color", (0.8, 0.8, 0.8, 1)), ("Light Direction", "Vector", (0.3, -0.5, 0.8)),
                         ("Scene Lighting", "Float", 0.0), ("Bands", "Float", 2.0), ("Threshold", "Float", 0.0),
                         ("Softness", "Float", 0.02), ("Shadow Tint", "Color", (0.32, 0.27, 0.52, 1)),
@@ -137,7 +138,12 @@ def build_group():
 
 
 def _outline_material(color):
-    mat = bpy.data.materials.get(OUTLINE_MAT) or bpy.data.materials.new(OUTLINE_MAT)
+    mat = next((m for m in bpy.data.materials if bx.owns(m, OUTLINE_MAT)
+                and tuple(m.get("_bas_color", ())) == tuple(color)), None)
+    if mat:
+        return mat
+    mat = bx.tag(bpy.data.materials.new(OUTLINE_MAT), OUTLINE_MAT)
+    mat["_bas_color"] = list(color)
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -155,10 +161,13 @@ def _outline_material(color):
 
 def _key_light(name):
     if name:
-        return bpy.data.objects[name]
+        lamp = bpy.context.scene.objects.get(name)
+        if not lamp or lamp.type != "LIGHT" or lamp.data.type != "SUN":
+            raise ValueError(f"{name}: choose a Sun light in this scene")
+        return lamp
     sun = next((o for o in bpy.context.scene.objects if o.type == "LIGHT" and o.data.type == "SUN"), None)
     if sun is None:
-        sun = bpy.data.objects.new("NPR_Key", bpy.data.lights.new("NPR_Key", "SUN"))
+        sun = bx.tag(bpy.data.objects.new("NPR_Key", bpy.data.lights.new("NPR_Key", "SUN")), KEY)
         bpy.context.scene.collection.objects.link(sun)
         sun.rotation_euler = (0.7, 0.0, 0.6)
         sun.data.energy = 3.0
@@ -192,10 +201,9 @@ def _apply_mat(mat, ng, vals, sun):
         if surf.is_linked:
             rec["from"] = [surf.links[0].from_node.name, surf.links[0].from_socket.identifier]
         mat[KEY] = json.dumps(rec)
-        gn = nt.nodes.new("ShaderNodeGroup")
+        gn = bx.layer_node(nt, TAG + "toon", "ShaderNodeGroup", KEY)
         gn.name, gn.label, gn.node_tree = TAG + "toon", "NPR Toon", ng
         gn.location = out.location.x - 220, out.location.y + 220
-    # (re)wire on every run: re-running rebuilds the group, which recreates its sockets and drops links
     if bsdf is not None:
         bc = bsdf.inputs["Base Color"]
         if bc.is_linked:
@@ -214,12 +222,12 @@ def _remove_mat(mat):
     nt = mat.node_tree
     rec = json.loads(mat.get(KEY, "{}"))
     out = nt.nodes.get(rec.get("out", ""))
-    for nd in [nd for nd in nt.nodes if nd.name.startswith(TAG)]:
+    for nd in [nd for nd in nt.nodes if bx.owns(nd, KEY)]:
         if nd.inputs.get("Light Direction") is not None:
             nd.inputs["Light Direction"].driver_remove("default_value")
         nt.nodes.remove(nd)
     if out is not None and "from" in rec and rec["from"][0] in nt.nodes:
-        nt.links.new(nt.nodes[rec["from"][0]].outputs[rec["from"][1]], out.inputs["Surface"])
+        nt.links.new(bx.output_socket(nt.nodes[rec["from"][0]], rec["from"][1]), out.inputs["Surface"])
     if KEY in mat:
         del mat[KEY]
 
@@ -255,18 +263,21 @@ def smooth_outline_normals(ob, uv=None):
     me.free_tangents()
     at = me.color_attributes.get(NORMAL_ATTR) or me.color_attributes.new(NORMAL_ATTR, "FLOAT_COLOR", "CORNER")
     at.data.foreach_set("color", np.hstack([ts * 0.5 + 0.5, np.ones((nl, 1))]).astype(np.float32).ravel())
+    me["_bas_" + NORMAL_ATTR] = True
     return float(ts[:, 2].min())
 
 
 def _line_art(radius, color):
-    ob = bpy.data.objects.get(LINEART)
+    ob = next((o for o in bpy.context.scene.objects if bx.owns(o, LINEART)), None)
     if ob is None:
         gp = bpy.data.grease_pencils.new(LINEART)
         gp.layers.new("Lines")
-        ob = bpy.data.objects.new(LINEART, gp)
+        ob = bx.tag(bpy.data.objects.new(LINEART, gp), LINEART)
         bpy.context.scene.collection.objects.link(ob)
     gp = ob.data
-    mat = bpy.data.materials.get("NPR_M_Line") or bpy.data.materials.new("NPR_M_Line")
+    mat = next((m for m in gp.materials if m and bx.owns(m, LINEART)), None)
+    if not mat:
+        mat = bx.tag(bpy.data.materials.new("NPR_M_Line"), LINEART)
     if not mat.is_grease_pencil:
         bpy.data.materials.create_gpencil_data(mat)
     mat.grease_pencil.color = _lin(color)
@@ -285,29 +296,47 @@ def run(objects=None, bands=2, shadow_tint=(0.6, 0.55, 0.75), threshold=0.0, sof
     bx.object_mode()
     sc = bpy.context.scene
     obs = [o for o in bx.objects(objects) if o.type == "MESH"]
-    mats = {s.material for o in obs for s in o.material_slots if s.material and s.material.node_tree
-            and s.material.name != OUTLINE_MAT}
+    unit = sc.unit_settings.scale_length
+    if not remove:
+        for ob in obs:
+            if smooth_normals and (not ob.data.uv_layers or not ob.data.polygons):
+                raise ValueError(f"{ob.name}: --smooth-normals requires faces with a UV map")
+            if outline_group and outline_group not in ob.vertex_groups:
+                raise ValueError(f"{ob.name}: missing outline group {outline_group}")
+            if outline > 0 and OUTLINE_MOD in ob.modifiers and not ob.get("_bas_outline"):
+                raise ValueError(f"{ob.name}: {OUTLINE_MOD} is already in use")
+    mats = {m for m in bx.layer_materials(obs, KEY, remove, NORMAL_ATTR if remove or smooth_normals else None)
+            if not bx.owns(m, OUTLINE_MAT)}
+    for mat in mats:
+        nt = mat.node_tree
+        node = nt.nodes.get(TAG + "toon")
+        if KEY in mat or node:
+            rec = json.loads(mat.get(KEY, "{}"))
+            out = nt.nodes.get(rec.get("out", ""))
+            links = out.inputs["Surface"].links if out else []
+            if not bx.owns(node, KEY) or not links or links[0].from_node != node:
+                raise ValueError(f"{mat.name}: toon node or material output has changed")
+            if "from" in rec and rec["from"][0] not in nt.nodes:
+                raise ValueError(f"{mat.name}: the original surface node is missing")
     if remove:
         for m in mats:
             _remove_mat(m)
         for o in obs:
             md = o.modifiers.get(OUTLINE_MOD)
-            if md:
+            if md and md.type == "SOLIDIFY" and o.get("_bas_outline"):
                 o.modifiers.remove(md)
-            idx = o.data.materials.find(OUTLINE_MAT)
+                del o["_bas_outline"]
+            idx = next((i for i, m in enumerate(o.data.materials) if bx.owns(m, OUTLINE_MAT)), -1)
             if idx >= 0:  # the operator removes the object's slot too (materials.pop leaves it empty)
                 o.active_material_index = idx
                 with bpy.context.temp_override(object=o, active_object=o):
                     bpy.ops.object.material_slot_remove()
-            ca = o.data.color_attributes.get(NORMAL_ATTR)
-            if ca:
-                o.data.color_attributes.remove(ca)
-        if KEY in sc:
+            bx.remove_attribute(o.data, NORMAL_ATTR)
+        if KEY in sc and not any(s.material and KEY in s.material for o in sc.objects for s in o.material_slots):
             sc.view_settings.view_transform = sc[KEY]
             del sc[KEY]
-        la = bpy.data.objects.get(LINEART)
-        if la and line_art:
-            bpy.data.objects.remove(la)
+        if line_art:
+            bx.clear_generated(LINEART)
         return {"ok": True, "removed": sorted(m.name for m in mats), "objects": [o.name for o in obs]}
     if lighting not in ("key", "scene"):
         raise ValueError("--lighting must be key or scene")
@@ -331,12 +360,16 @@ def run(objects=None, bands=2, shadow_tint=(0.6, 0.55, 0.75), threshold=0.0, sof
     if outline > 0:
         omat = _outline_material(outline_color)
         for o in obs:
-            if o.data.materials.find(OUTLINE_MAT) < 0:
+            idx = next((i for i, m in enumerate(o.data.materials) if bx.owns(m, OUTLINE_MAT)), -1)
+            if idx < 0:
                 o.data.materials.append(omat)
+            else:
+                o.data.materials[idx] = omat
             md = o.modifiers.get(OUTLINE_MOD) or o.modifiers.new(OUTLINE_MOD, "SOLIDIFY")
-            md.thickness, md.offset = outline, 1.0  # grow outward only
+            o["_bas_outline"] = True
+            md.thickness, md.offset = outline / unit, 1.0  # grow outward only
             md.use_flip_normals, md.use_rim, md.use_quality_normals = True, False, True
-            md.material_offset = o.data.materials.find(OUTLINE_MAT)  # shell faces use the outline slot
+            md.material_offset = o.data.materials.find(omat.name)  # shell faces use the outline slot
             if outline_group:
                 md.vertex_group = outline_group if outline_group in o.vertex_groups else ""
         res["outline"] = {"modifier": OUTLINE_MOD, "thickness_m": outline}
@@ -344,7 +377,7 @@ def run(objects=None, bands=2, shadow_tint=(0.6, 0.55, 0.75), threshold=0.0, sof
         res["outline_normals"] = {o.name: {"attribute": NORMAL_ATTR, "min_z": round(smooth_outline_normals(o), 3)}
                                   for o in obs}
     if line_art:
-        res["line_art"] = _line_art(line_radius, outline_color)
+        res["line_art"] = _line_art(line_radius / unit, outline_color)
         if sc.camera is None:
             res["warning"] = "Line Art needs a scene camera"
     return res

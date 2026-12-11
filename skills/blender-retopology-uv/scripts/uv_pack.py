@@ -50,10 +50,16 @@ def run(objects=None, method="smart", angle=66.0, seams_from_sharp=None, res=204
         lightmap=False, shape="AABB", **_):
     bx.object_mode()
     obs = bx.objects(objects)
+    if res < 1 or margin_px < 0:
+        raise ValueError("expected positive --res and non-negative --margin-px")
+    if not obs or any(o.type != "MESH" or not o.data.polygons for o in obs):
+        raise ValueError("pass one or more meshes with faces")
     margin = margin_px / res
     rep = {}
     for ob in obs:
-        if seams_from_sharp:
+        if ob.data.users > 1:
+            ob.data = ob.data.copy()
+        if seams_from_sharp is not None:
             rep.setdefault(ob.name, {})["seams_marked"] = _seams_from_sharp(ob, seams_from_sharp)
         if not ob.data.uv_layers:
             ob.data.uv_layers.new(name="UVMap")
@@ -74,12 +80,18 @@ def run(objects=None, method="smart", angle=66.0, seams_from_sharp=None, res=204
                           fill_holes=True, correct_aspect=True, margin_method="FRACTION", margin=margin)
         bpy.ops.object.mode_set(mode="OBJECT")
         bad = [ob.name for ob in obs if _collapsed_ratio(ob) > 0.2]  # closed island without seams
-        bpy.ops.object.mode_set(mode="EDIT")
         if bad:
+            bx.select_only([ob for ob in obs if ob.name in bad])
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
             bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=margin,
                                      area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+            bpy.ops.object.mode_set(mode="OBJECT")
             for n in bad:
                 rep.setdefault(n, {})["fallback"] = "smart (unwrap collapsed: add seams for control)"
+            bx.select_only(obs)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(rotate=True, rotate_method="ANY", scale=True, shape_method=shape,

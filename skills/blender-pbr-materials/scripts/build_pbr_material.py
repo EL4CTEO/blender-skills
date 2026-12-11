@@ -77,9 +77,14 @@ def _find_textures(textures):
             files += [os.path.join(t, f) for f in sorted(os.listdir(t)) if f.lower().endswith(IMG_EXT)]
         elif os.path.isfile(t):
             files.append(t)
+        else:
+            raise FileNotFoundError(t)
     maps = {}
     for f in files:
         k = classify(f)
+        # bake_maps uses T_Name_BC for base color and T_Name_A for opacity.
+        if re.search(r"^T_.+_A$", os.path.splitext(os.path.basename(f))[0], re.I):
+            k = "opacity"
         if k and k not in maps:
             maps[k] = f
     if "normal_dx" in maps and "normal" not in maps:
@@ -101,7 +106,21 @@ def _gltf_output_group():
 
 def run(name="M_Material", textures=None, preset=None, color=None, objects=None, tile=1.0,
         alpha=None, displacement="bump", dx_normal=False, **_):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    targets = bx.objects(objects) if objects else []
+    if any(not hasattr(ob.data, "materials") for ob in targets):
+        raise ValueError("all targets must support material slots")
+    if color and (len(color) != 3 or any(not 0 <= c <= 1 for c in color)):
+        raise ValueError("--color expects three sRGB values between 0 and 1")
+    if color and not preset:
+        preset = "plastic"
+    maps = _find_textures(textures) if textures else {}
+    if textures and not maps:
+        raise ValueError(f"no recognizable texture maps in {textures}")
+    if not maps and not preset:
+        raise ValueError("choose a --preset, --color or --textures")
+    previous = bpy.data.materials.get(name)
+    # Build independently so a bad map or a repeated name cannot erase an artist's node graph.
+    mat = bpy.data.materials.new(name)
     nt = mat.node_tree
     for n in list(nt.nodes):
         nt.nodes.remove(n)
@@ -133,8 +152,7 @@ def run(name="M_Material", textures=None, preset=None, color=None, objects=None,
             bsdf.inputs["Coat Roughness"].default_value = 0.05
         found["preset"] = preset
     if textures:
-        maps = _find_textures(textures)
-        dx = dx_normal or maps.pop("_dx", False)
+        dx = maps.pop("_dx", False) or dx_normal
         maps.pop("normal_dx", None)
         coord = nt.nodes.new("ShaderNodeTexCoord")
         coord.location = (-1300, 0)
@@ -145,7 +163,14 @@ def run(name="M_Material", textures=None, preset=None, color=None, objects=None,
 
         def tex(key, y, color_space):
             img = bpy.data.images.load(maps[key], check_existing=True)
-            img.colorspace_settings.name = color_space
+            data = color_space == "Non-Color"
+            if img.users and img.colorspace_settings.is_data != data:
+                # Color space belongs to the image ID and can affect unrelated materials.
+                img = bpy.data.images.load(maps[key], check_existing=False)
+            if data:
+                img.colorspace_settings.is_data = True
+            elif not maps[key].lower().endswith(".exr"):
+                img.colorspace_settings.name = color_space
             n = nt.nodes.new("ShaderNodeTexImage")
             n.image, n.location, n.label = img, (-700, y), key
             nt.links.new(mapping.outputs["Vector"], n.inputs["Vector"])
@@ -215,20 +240,31 @@ def run(name="M_Material", textures=None, preset=None, color=None, objects=None,
     if alpha:
         mat.surface_render_method = "BLENDED" if alpha == "blend" else "DITHERED"
     assigned = []
-    if objects:
-        for ob in bx.objects(objects):
+    if targets:
+        for ob in targets:
             if ob.data.materials:
-                ob.data.materials[0] = mat
+                slot = ob.material_slots[0]
+                if ob.data.users > 1:
+                    slot.link = "OBJECT"
+                slot.material = mat
             else:
+                if ob.data.users > 1:
+                    ob.data = ob.data.copy()
                 ob.data.materials.append(mat)
             assigned.append(ob.name)
+    else:
+        mat.use_fake_user = True
+    if bx.owns(previous, "build_pbr_material") and previous.users == 0:
+        bpy.data.materials.remove(previous)
+        mat.name = name
+    bx.tag(mat, "build_pbr_material")
     return {"ok": True, "material": mat.name, "maps": found, "assigned": assigned}
 
 
 if __name__ == "__main__":
     p = bx.add_common(bx.parser(__doc__))
     p.add_argument("--name", default="M_Material")
-    p.add_argument("--textures", nargs="*", default=None)
+    p.add_argument("--textures", nargs="+", default=None)
     p.add_argument("--preset", choices=sorted(PRESETS), default=None)
     p.add_argument("--color", nargs=3, type=float, default=None, help="sRGB 0-1 override")
     p.add_argument("--tile", type=float, default=1.0)

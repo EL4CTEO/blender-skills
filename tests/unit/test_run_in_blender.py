@@ -1,6 +1,8 @@
 import importlib.util
 import io
+import json
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -93,6 +95,82 @@ class WslBlenderDetectionTests(unittest.TestCase):
 
 
 class RunnerCliTests(unittest.TestCase):
+    def invoke(self, args, data=None, code=0):
+        result = mock.MagicMock(stdout=io.StringIO((data or "") + ("\nerror detail" if code else "")))
+        result.__enter__.return_value = result
+        result.wait.return_value = code
+        with mock.patch("sys.argv", ["runner", *args]), \
+             mock.patch.object(run_in_blender, "find_blender", return_value="blender"), \
+             mock.patch.object(run_in_blender.subprocess, "Popen", return_value=result) as run, \
+             redirect_stdout(io.StringIO()) as stdout:
+            status = run_in_blender.main()
+        return status, [json.loads(s) for s in stdout.getvalue().splitlines()], run
+
+    def test_installed_tools_are_discoverable_without_blender(self):
+        status, rows, run = self.invoke(["--list"])
+        self.assertEqual(status, 0)
+        tools = rows[0]["tools"]
+        self.assertEqual(tools["qa_check"], "blender-asset-qa")
+        self.assertNotIn("_bpyx", tools)
+        self.assertNotIn("track_camera", tools)
+        run.assert_not_called()
+        status, rows, run = self.invoke(["--tool", "../unknown"])
+        self.assertEqual(status, 2)
+        self.assertFalse(rows[0]["ok"])
+        run.assert_not_called()
+
+    def test_partial_install_only_lists_tools_from_installed_siblings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("blender-core", "blender-framing", "blender-unfinished", "other-tools"):
+                location = root / name
+                (location / "scripts").mkdir(parents=True)
+                if name != "blender-unfinished":
+                    (location / "SKILL.md").touch()
+                (location / "scripts" / (name.rpartition("-")[-1] + ".py")).touch()
+            here = root / "blender-core" / "scripts" / "run_in_blender.py"
+            for hidden in ("run_in_blender.py", "_bpyx.py", "track_camera.py"):
+                (here.parent / hidden).touch()
+            with mock.patch.object(run_in_blender, "__file__", str(here)):
+                self.assertEqual(set(run_in_blender.catalog()), {"core", "framing"})
+                (here.parent / "framing.py").touch()
+                with self.assertRaisesRegex(ValueError, "ambiguous tool framing"):
+                    run_in_blender.catalog()
+
+    def test_named_tool_resolves_to_the_installed_script(self):
+        status, rows, run = self.invoke(["--tool", "qa_check", "--", "--help"], '@@JSON@@{"ok":true}\n')
+        self.assertEqual(status, 0)
+        cmd = run.call_args.args[0]
+        self.assertTrue(cmd[cmd.index("-P") + 1].endswith(os.path.join("scripts", "qa_check.py")))
+        self.assertEqual(cmd[-2:], ["--", "--help"])
+
+    def test_empty_never_resets_a_supplied_file(self):
+        for args in (["--empty", "--blend", "scene.blend"], ["--user-prefs", "--empty"]):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+                self.invoke([*args, "tool.py"])
+            self.assertEqual(exc.exception.code, 2)
+        status, _, run = self.invoke(["--empty", "tool.py"], '@@JSON@@{"ok":true}')
+        cmd = run.call_args.args[0]
+        self.assertEqual(status, 0)
+        self.assertLess(cmd.index("--python-expr"), cmd.index("-P"))
+
+    def test_check_result_is_distinct_from_execution_status(self):
+        data = 'Blender banner\n@@JSON@@{"ok":true,"pass":false}\n'
+        self.assertEqual(self.invoke(["qa.py"], data)[0], 0)
+        self.assertEqual(self.invoke(["--require-pass", "qa.py"], data)[0], 3)
+        self.assertEqual(self.invoke(["--require-pass", "qa.py"], '@@JSON@@{"ok":true}')[0], 3)
+        self.assertEqual(self.invoke(["--require-pass", "qa.py"], '@@JSON@@{"ok":true,"pass":true}')[0], 0)
+
+    def test_failed_or_interrupted_stream_cannot_report_success(self):
+        for data in ("Blender quit", "@@JSON@@bad", "@@JSON@@[]", '@@JSON@@{"ok":false}'):
+            status, rows, _ = self.invoke(["tool.py"], data)
+            self.assertEqual(status, 1)
+            self.assertFalse(rows[-1]["ok"])
+        status, rows, _ = self.invoke(["tool.py"], '@@JSON@@{"ok":true}\n', code=1)
+        self.assertEqual(status, 1)
+        self.assertEqual(rows[-1]["log_tail"], ["error detail"])
+        self.assertTrue(rows[0]["ok"])
+
     def test_rejects_missing_option_value_before_running_blender(self):
         stderr = io.StringIO()
         with mock.patch("sys.argv", ["runner", "skill.py", "--blend"]), \
@@ -104,15 +182,27 @@ class RunnerCliTests(unittest.TestCase):
         find.assert_not_called()
 
     def test_factory_startup_precedes_opening_the_input_file(self):
-        result = mock.Mock(returncode=0, stdout='@@JSON@@{"ok":true}\n')
-        with mock.patch("sys.argv", ["runner", "--blend", "scene.blend", "skill.py", "--", "--objects", "Cube"]), \
-             mock.patch.object(run_in_blender, "find_blender", return_value="blender"), \
-             mock.patch.object(run_in_blender.subprocess, "run", return_value=result) as run, \
-             redirect_stdout(io.StringIO()) as stdout:
-            self.assertEqual(run_in_blender.main(), 0)
+        status, rows, run = self.invoke(["--blend", "scene.blend", "skill.py", "--", "--objects", "Cube"],
+                                        '@@JSON@@{"ok":true}\n')
+        self.assertEqual(status, 0)
         self.assertEqual(run.call_args.args[0], ["blender", "-b", "--factory-startup", "scene.blend",
                                                 "--python-exit-code", "1", "-P", "skill.py", "--", "--objects", "Cube"])
-        self.assertEqual(stdout.getvalue(), '{"ok":true}\n')
+        self.assertEqual(rows, [{"ok": True}])
+
+    def test_batch_rows_are_visible_before_blender_exits(self):
+        def lines():
+            yield '@@JSON@@{"file":"first.blend","ok":true}\n'
+            self.assertIn('first.blend', stdout.getvalue())
+            yield '@@JSON@@{"file":"second.blend","ok":false}\n'
+            yield '@@JSON@@{"ok":true,"pass":true}\n'
+
+        with redirect_stdout(io.StringIO()) as stdout:
+            process = mock.Mock(stdout=lines())
+            process.wait.return_value = 0
+            status = run_in_blender._forward(process, mock.Mock(expr=None, require_pass=True))
+        self.assertEqual(status, 1)
+        self.assertEqual(len(stdout.getvalue().splitlines()), 3)
+
 
 
 if __name__ == "__main__":

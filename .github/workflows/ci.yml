@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -14,8 +17,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: python tools/sync_shared.py --check
-      - run: python tools/validate_skills.py
-      - run: python -m unittest tests.unit.test_run_in_blender
+      - run: python tools/validate_skills.py --strict
+      - run: python -m unittest discover -s tests/unit
       - run: python tools/trigger_check.py
       - run: node --test cli/blender-skills.test.js
       - name: Bash installer smoke test
@@ -59,24 +62,43 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blender: ["5.2.3", "5.3.0"]
+        blender: ["5.2.3", "5.2.5", "5.3.0", "5.3.1"]
     env:
       BLENDER_VERSION: ${{ matrix.blender }}
-      BAS_SKIP_GPU: "1"   # no GPU on hosted runners: render tests are skipped
+      BAS_SKIP_GPU: "1"   # CPU render and compositor tests still run.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         id: cache
         with:
           path: ~/blender
-          key: blender-${{ env.BLENDER_VERSION }}
+          key: blender-linux-${{ env.BLENDER_VERSION }}-${{ hashFiles('.github/blender-sha256.txt') }}
       - name: Download Blender
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/blender
-          curl -sL "https://download.blender.org/release/Blender${BLENDER_VERSION%.*}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
-            | tar -xJ -C ~/blender --strip-components=1
+          file="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          # A CDN edge can return 403 for individual runners. Try Blender's listed university mirrors.
+          path="release/Blender${BLENDER_VERSION%.*}/$file"
+          downloaded=false
+          for origin in https://download.blender.org https://ftp.halifax.rwth-aachen.de/blender https://mirrors.ocf.berkeley.edu/blender; do
+            echo "Fetching $file from $origin"
+            if curl --fail --show-error --silent --location --proto '=https' --retry 2 \
+                --connect-timeout 15 --max-time 300 "$origin/$path" -o "$file"; then
+              downloaded=true
+              break
+            fi
+          done
+          if [[ "$downloaded" != true ]]; then
+            echo "::error::All Blender downloads failed for $file"
+            exit 1
+          fi
+          # Never extract an unverified download, regardless of which mirror served it.
+          grep -F "  $file" .github/blender-sha256.txt | sha256sum --check
+          tar -xJf "$file" -C ~/blender --strip-components=1
       - name: System libs
         run: sudo apt-get update && sudo apt-get install -y libxi6 libxkbcommon0 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6
       - name: Run tests
         run: BLENDER_EXE=~/blender/blender python3 tools/run_tests.py
+      - name: Exercise the packaged command line
+        run: BLENDER_EXE=~/blender/blender python3 tools/smoke_agent.py

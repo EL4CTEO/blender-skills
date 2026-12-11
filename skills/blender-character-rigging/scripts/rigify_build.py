@@ -84,7 +84,11 @@ def game_skeleton(rig, strip=True):
     name = f"GAME_{rig.name}"
     old = bpy.data.objects.get(name)
     if old:
-        bpy.data.objects.remove(old)
+        raise ValueError(f"{name} already exists. Reuse it or rename it and check its bindings first")
+    if rig.type != "ARMATURE":
+        raise ValueError(f"{rig.name} must be an armature")
+    if not any(b.use_deform for b in rig.data.bones):
+        raise ValueError(f"{rig.name} has no deform bones")
     arm = bpy.data.armatures.new(name)
     gs = bpy.data.objects.new(name, arm)
     for c in rig.users_collection:
@@ -104,7 +108,9 @@ def game_skeleton(rig, strip=True):
             p = p.parent
         return None
 
-    new = (lambda n: n[4:] if strip and n.startswith("DEF-") else n)
+    def new(n):
+        return n.removeprefix("DEF-") if strip else n
+
     bx.select_only([gs])
     bpy.ops.object.mode_set(mode="EDIT")
     eb = arm.edit_bones
@@ -171,6 +177,8 @@ def run(add=None, metarig=None, fit=None, no_face=False, generate=False, game_sk
         out["deform_bones"] = sum(b.use_deform for b in r.data.bones)
         rig = r.name
     if game_skel:
+        if not rig:
+            raise ValueError("--game-skeleton needs --rig or --generate")
         gs, n, moved = game_skeleton(bpy.data.objects[rig], strip_prefix)
         out["game_skeleton"] = {"name": gs.name, "bones": n + 1, "retargeted_meshes": moved}
     return out

@@ -1,54 +1,51 @@
 ---
 name: blender-sculpting
-description: Sculpting in Blender 5.3 - base-to-detail workflow, voxel remesh, dyntopo, multires, 5.x brush types, masks/face sets, symmetry, plus headless-safe procedural ops for agents (remesh, symmetrize, multires, inflate, noise detail, smooth) and the sculpt-to-game handoff. Use for organic models, characters, creatures, rocks and bake sources.
+description: Sculpt organic forms and creatures in Blender. Use for multires detail, voxel remesh, dyntopo, masks, face sets and procedural sculpt operations before retopology or high-to-low baking.
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
-# Sculpting
+# Sculpting and high-poly preparation
 
-The execution model is in `blender-core`. The handoff goes to `blender-retopology-uv` → `blender-texture-baking`.
+Work from the largest readable volume down to the smallest feature visible in the final shot. Compare silhouette, balance and negative space from multiple viewpoints before increasing density. For characters and bake sources, use [forms and bake preparation](references/forms-and-bake-sources.md) for landmarks, face sets, Multires recovery and projection setup.
 
-## Agents: what you can and can't do
-- **Sculpt Mode operators crash Blender in background mode** (`-b`), including `mesh_filter`. Never enter Sculpt Mode headless.
-- Headless or MCP: use `scripts/sculpt_ops.py` for object-level ops: `remesh=SIZE`, `symmetrize=+X`, `multires=N`, `inflate=D`, `detail=STR,SCALE`, `smooth=N`, `apply`. Combine these with Geometry Nodes (`blender-geometry-nodes`: SDF grid booleans/fillets, noise displacement) and shape modeling for procedural organic forms.
-- Live sessions with a UI: brush strokes via `bpy.ops.sculpt.brush_stroke(stroke=[...])` need a 3D View region override and are fragile. Prefer procedural ops, then show the user with `look`. Hand detailed brushwork to the human.
+## Choose the surface
 
-## Professional workflow
-1. **Base mesh / blockout**: primitives, metaballs, Skin modifier, or a low-poly base at real scale. Proportions first: compare with references and check against a human 1.75 m.
-2. **Unify**: voxel remesh (`remesh=0.02` for a 2 m character, smaller for detail) fuses parts and gives even density. Repeat it while the big forms change.
-3. **Primary forms** at low resolution (Grab, Snake Hook, Clay Strips, Inflate, Smooth). **Secondary** (muscle groups, folds) at medium resolution. **Tertiary** (pores, scratches, fabric weave) with Multires levels 4–6, or as normal/displacement maps.
-4. **Dynamic topology** (`sculpt.dynamic_topology_toggle`): adds detail where you stroke. Good for concept sculpting, bad for final topology and multires (it destroys UVs/multires). Use voxel remesh + multires for production.
-5. **Multires**: subdivide (`multires_subdivide`, Catmull-Clark) on a clean quad base (after retopo) to sculpt high detail that bakes back to the base level (`blender-texture-baking`, multires bake or high→low).
-6. **Handoff**: export the high (or keep it in-file), retopo to `_low`, UV, bake normal/AO/curvature, then texture.
+| Goal | Use | Main risk |
+|---|---|---|
+| Fuse a rough blockout | Voxel remesh on a disposable joined mesh | Thin details disappear and neighboring parts can fuse |
+| Move a local form while exploring | Dynamic topology or a localized procedural displacement | Changing topology breaks vertex correspondence |
+| Preserve a clean deforming base | Multires on a retopologized mesh | Editing the base topology invalidates higher levels |
+| Add pores or small textile detail | Normal or displacement maps | Excess geometry and aliasing at delivery distance |
 
-## Brushes (5.x: brushes are assets in the Essentials library)
-| Purpose | `sculpt_brush_type` |
+## Work headlessly
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend blockout.blend --tool sculpt_ops -- --objects Rock --ops remesh=0.02 smooth=2 apply detail=0.003,0.08 --save rock_detail.blend
+```
+
+Operations run left to right on each named object separately. Distances are local to the mesh. Use the actual scale and smallest feature to choose voxel size. Take a working copy before a topology change. Check whether the mesh data is shared, rigged, keyed or already subdivided.
+
+- `remesh=SIZE` applies the existing stack **including Multires**, then voxel-remeshes. Join only pieces that should become one volume. Preserve separate eyelids, clothing and nearby fingers when fusion would destroy a gap.
+- `symmetrize=+X` uses the local object axis. Check the source side and symmetry plane first. Restore asymmetry intentionally near the end.
+- `inflate=DIST`, `detail=STRENGTH,SCALE` and `smooth=ITERATIONS` add modifiers. Check for scale drift, visible repetition and collapsed concave edges. `apply` applies **all** modifiers except Multires.
+- `multires=N` adds N levels to an existing or new Multires modifier. Each subdivision can roughly quadruple the face count. Start low and inspect `base_faces`, `evaluated_tris`, `multires_levels` and `stack` before adding more.
+
+Avoid viewport brush operators in background mode. Use the mesh and modifier path above for reproducibility. A live stroke needs a real 3D View, region, brush asset, view orientation and intentional stroke coordinates. Verify the resulting surface after a short pass.
+
+## Direct a live sculpt
+
+Build the plane changes first with Grab or Clay Strips, then sharpen selected transitions. Use masks and face sets to isolate adjoining forms. Check under broad light and rotate the light to reveal lumps without relying on cavity shading.
+
+| Need | Brush types or controls |
 |---|---|
-| Build volume | `CLAY_STRIPS`, `CLAY`, `CLAY_THUMB`, `LAYER`, `INFLATE`, `BLOB` |
-| Shape / move | `GRAB`, `SNAKE_HOOK`, `ELASTIC_DEFORM`, `POSE`, `BOUNDARY`, `CLOTH`, `NUDGE`, `ROTATE`, `THUMB` |
-| Details / edges | `DRAW`, `DRAW_SHARP`, `CREASE`, `PINCH` |
-| Flatten / hard surface | `PLANE` (flatten/fill/scrape), `MULTIPLANE_SCRAPE` |
-| Clean up | `SMOOTH`, `SIMPLIFY` (dyntopo), `DISPLACEMENT_ERASER`/`SMEAR` (multires) |
-| Masking / grouping | `MASK`, `DRAW_FACE_SETS`; Expand (`sculpt.expand`), mask from cavity |
-5.0 renamed `brush.sculpt_tool` → `sculpt_brush_type`. 5.1 folded the stroke options into `brush.stroke_method` (`DOTS`, `DRAG_DOT`, `SPACE`, `AIRBRUSH`, `ANCHORED`, `LINE`, `CURVE`). 5.2 moved automasking to `brush.mesh_automasking_settings` / `paint.mesh_automasking_settings`.
+| Mass and gesture | `GRAB`, `CLAY_STRIPS`, `SNAKE_HOOK`, `ELASTIC_DEFORM`, `POSE` |
+| Planes and folds | `PLANE`, `MULTIPLANE_SCRAPE`, `CREASE`, `PINCH`, `DRAW_SHARP` |
+| Cleanup and isolation | `SMOOTH`, `MASK`, `DRAW_FACE_SETS`, `sculpt.expand` |
+| Subdivision detail | `DISPLACEMENT_ERASER` and the current Multires level |
 
-## Rules of thumb
-- Sculpt at **real scale**, with scale applied. Brush radius is in screen space but strength and remesh sizes depend on scale.
-- Use symmetry (`mesh.use_mirror_x`, radial: `mesh.radial_symmetry`) on characters until the asymmetry pass at the end.
-- Face Sets organise parts (head, torso, hands). Hide them and mask by face set to isolate.
-- Watch density: a 2 m character at voxel 0.005 is already millions of polys. Keep viewport FPS usable and work up in levels.
-- Silhouette first. Check from several angles in flat matcap (`look` shading `solid`) before adding detail.
-- Floaters/kitbash for hard-surface details on organic models: separate objects, combined at bake time.
-- Before baking, run `blender-asset-qa` on the high (no inverted parts, no huge self-intersections in the bake range).
+In 5.x inspect `brush.sculpt_brush_type`, `brush.stroke_method` and `brush.mesh_automasking_settings`. Load the appropriate Essentials asset before relying on brush settings.
 
-## References
-[references/forms-and-bake-sources.md](references/forms-and-bake-sources.md): human proportions in meters and heads, form order (primary → tertiary), hard-surface sculpting (trim gestures, mask extract, face sets, mesh filters), multires rebuild/reshape, and preparing a high-poly bake source (density, cage, naming, exploding). Load it before character, creature or bake-source work.
-
-## Gotchas
-- `voxel_remesh` destroys UVs, vertex groups (unless preserve attributes) and multires levels. Do it before UVs/rigging.
-- Multires + topology changes don't mix: never edit the base topology after subdividing (apply the base or rebuild).
-- `symmetrize` on a non-centered object mirrors across the **object's local axis**. Center the origin on the symmetry plane first.
-- Sculpting on shape keys: enable `use_shape_key_edit_mode` and sculpt on the active key (facial work, `blender-facial-shapekeys`).
+For a game handoff retain the high source, create a separate low mesh with `blender-retopology-uv`, check shoulder and joint deformation, then bake with `blender-texture-baking`. Use `blender-asset-qa` for topology and visual checks. If dense geometry exceeds the overlap threshold, inspect smaller regions explicitly.

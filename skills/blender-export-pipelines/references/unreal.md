@@ -13,9 +13,9 @@
 
 ## Static meshes
 - Collision: `UCX_<MeshName>_00` (convex, ≤ 255 verts, not overlapping), `UBX_` boxes, `USP_` spheres, `UCP_` capsules, exported in the same FBX as the mesh.
-- LODs: `<Mesh>_LOD0..N` in one FBX, with "Import Mesh LODs" enabled, or let UE auto-generate them.
+- An LOD suffix helps organization. Check that the importer saw the expected LOD group and screen sizes. If it imports separate meshes, import levels individually or use the engine's generation settings.
 - Lightmap UV: UE can generate one (Generate Lightmap UVs). Ship UV2 only for hand-made lightmaps.
-- Sockets: empties named `SOCKET_<Name>` parented to the mesh.
+- Name socket empties `SOCKET_<RenderMeshName>_00` and export one render mesh with its sockets per FBX. See Epic's [static mesh pipeline](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine).
 
 ## Nanite (static, UE 5.0+; skinned meshes experimental in 5.5+)
 - Ship dense geometry directly (millions of tris). No LODs, no normal-map bake needed for geometric detail. Keep UV seams sensible (Nanite's error metric respects them).

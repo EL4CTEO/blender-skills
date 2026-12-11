@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender Game Optimization"
+  short_description: "Measure asset cost and build level-of-detail meshes"
+  default_prompt: "Use $blender-game-optimization to measure the asset budget and compare the silhouette and cost of lower-detail copies."

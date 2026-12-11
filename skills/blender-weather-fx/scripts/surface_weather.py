@@ -13,7 +13,6 @@ Usage:
   MCP: import surface_weather as sw; print(sw.run(objects=["Street"], wetness=0.7, puddles=0.4))
 """
 import json
-import math
 import os
 import sys
 
@@ -77,9 +76,10 @@ class _G:
 
 
 def build_group():
-    ng = bpy.data.node_groups.get(GROUP) or bpy.data.node_groups.new(GROUP, "ShaderNodeTree")
-    ng.nodes.clear()
-    ng.interface.clear()
+    ng = next((g for g in bpy.data.node_groups if bx.owns(g, KEY)), None)
+    if ng is not None:
+        return ng
+    ng = bx.tag(bpy.data.node_groups.new(GROUP, "ShaderNodeTree"), KEY)
     for nm, kind, d in (("Base Color", "Color", (0.8, 0.8, 0.8, 1)), ("Roughness", "Float", 0.5),
                         ("Normal", "Vector", None), ("Coat Weight", "Float", 0.0),
                         ("Coat Roughness", "Float", 0.03), ("Wetness", "Float", 0.0),
@@ -199,17 +199,16 @@ def _apply_mat(mat, ng, vals):
         gn = nt.nodes.get(gname)
         if gn is None:  # first application: remember the originals
             record[bsdf.name] = {k: _src(bsdf.inputs[k]) for k in WRAPPED}
-            gn = nt.nodes.new("ShaderNodeGroup")
+            gn = bx.layer_node(nt, gname, "ShaderNodeGroup", KEY)
             gn.name, gn.label, gn.node_tree = gname, "ENV Weather", ng
             gn.location = bsdf.location.x - 260, bsdf.location.y
-        # (re)wire on every run: re-running rebuilds the group, which recreates its sockets and drops links
         for k, src in record[bsdf.name].items():
             if k == "Coat Normal":  # restore-only; the group derives it
                 continue
             if "node" in src and src["node"] in nt.nodes:
-                nt.links.new(nt.nodes[src["node"]].outputs[src["out"]], gn.inputs[k])
+                nt.links.new(bx.output_socket(nt.nodes[src["node"]], src["out"]), gn.inputs[k])
             elif k == "Normal":  # unlinked = shading normal; an unlinked group vector would be (0,0,0)
-                geo = nt.nodes.get(TAG + "geo_" + bsdf.name) or nt.nodes.new("ShaderNodeNewGeometry")
+                geo = bx.layer_node(nt, TAG + "geo_" + bsdf.name, "ShaderNodeNewGeometry", KEY)
                 geo.name = TAG + "geo_" + bsdf.name
                 geo.location = gn.location.x - 200, gn.location.y - 300
                 nt.links.new(geo.outputs["Normal"], gn.inputs["Normal"])
@@ -222,31 +221,11 @@ def _apply_mat(mat, ng, vals):
     mat[KEY] = json.dumps(record)
 
 
-def _remove_mat(mat):
-    nt = mat.node_tree
-    record = json.loads(mat.get(KEY, "{}"))
-    for bname, socks in record.items():
-        bsdf = nt.nodes.get(bname)
-        if bsdf is None:
-            continue
-        for k, src in socks.items():
-            s = bsdf.inputs[k]
-            for lk in list(s.links):
-                nt.links.remove(lk)
-            if "node" in src and src["node"] in nt.nodes:
-                nt.links.new(nt.nodes[src["node"]].outputs[src["out"]], s)
-            elif "value" in src:
-                s.default_value = src["value"]
-    for n in [n for n in nt.nodes if n.name.startswith(TAG)]:
-        nt.nodes.remove(n)
-    if KEY in mat:
-        del mat[KEY]
-
-
 def _snow_tree():
-    ng = bpy.data.node_groups.get(SNOW_GN) or bpy.data.node_groups.new(SNOW_GN, "GeometryNodeTree")
-    ng.nodes.clear()
-    ng.interface.clear()
+    ng = next((g for g in bpy.data.node_groups if bx.owns(g, SNOW_GN)), None)
+    if ng is not None:
+        return ng
+    ng = bx.tag(bpy.data.node_groups.new(SNOW_GN, "GeometryNodeTree"), SNOW_GN)
     ng.is_modifier = True
     for nm, kind, d in (("Geometry", "Geometry", None), ("Coverage", "Float", 0.7), ("Depth", "Float", 0.06),
                         ("Noise Scale", "Float", 1.5), ("Material", "Material", None)):
@@ -287,7 +266,10 @@ def _snow_tree():
 
 
 def _snow_material():
-    mat = bpy.data.materials.get(SNOW_MAT) or bpy.data.materials.new(SNOW_MAT)
+    mat = next((m for m in bpy.data.materials if bx.owns(m, SNOW_MAT)), None)
+    if mat is not None:
+        return mat
+    mat = bx.tag(bpy.data.materials.new(SNOW_MAT), SNOW_MAT)
     b = bx.node(mat.node_tree, "BSDF_PRINCIPLED")
     for k, v in {"Base Color": (0.88, 0.9, 0.94, 1), "Roughness": 0.6, "Subsurface Weight": 0.6,
                  "Subsurface Radius": (0.6, 0.8, 1.0), "Subsurface Scale": 0.03}.items():
@@ -310,6 +292,9 @@ def _vertex_mask(ob, puddles, snow, scale):
         sn = min(max((n.z - sthr) / 0.15, 0), 1) if snow else 0.0
         cols.extend((pud, sn, 1 - n.z * n.z, 1.0))
     attr.data.foreach_set("color", cols)
+    if not me.get("_bas_" + GROUP):
+        me["_bas_color_before_weather"] = me.color_attributes.active_color_name or ""
+    me["_bas_" + GROUP] = True
     me.color_attributes.active_color_name = attr.name  # exporters write the active color
     return attr.name
 
@@ -318,21 +303,33 @@ def run(objects=None, wetness=0.0, puddles=0.0, ripples=0.0, streaks=0.0, snow=0
         porosity=0.6, scale=3.0, vertex_mask=False, remove=False, **_):
     bx.object_mode()
     obs = [o for o in bx.objects(objects) if o.type == "MESH"]
-    mats = {s.material for o in obs for s in o.material_slots if s.material and s.material.node_tree}
+    if scale <= 0 or snow_depth < 0:
+        raise ValueError("use a positive texture scale and non-negative snow depth")
+    if snow_depth and not remove:
+        for ob in obs:
+            md = ob.modifiers.get(SNOW_GN)
+            if md and (md.type != "NODES" or not bx.owns(md.node_group, SNOW_GN)):
+                raise ValueError(f"{ob.name}: {SNOW_GN} is already in use")
+    unit = bpy.context.scene.unit_settings.scale_length
+    mats = bx.layer_materials(obs, KEY, remove, GROUP if remove or vertex_mask else None)
+    bx.check_layer_links(mats, KEY, TAG)
     if remove:
         for m in mats:
-            _remove_mat(m)
+            bx.remove_layer(m, KEY)
         for o in obs:
-            for md in [md for md in o.modifiers if md.name == SNOW_GN]:
+            md = o.modifiers.get(SNOW_GN)
+            if md and md.type == "NODES" and bx.owns(md.node_group, SNOW_GN):
                 o.modifiers.remove(md)
-            ca = o.data.color_attributes.get("ENV_Weather")
-            if ca:
-                o.data.color_attributes.remove(ca)
+            if o.data.get("_bas_" + GROUP):
+                prior = o.data.pop("_bas_color_before_weather", "")
+                bx.remove_attribute(o.data, GROUP)
+                if prior in o.data.color_attributes:
+                    o.data.color_attributes.active_color_name = prior
         return {"ok": True, "removed": sorted(m.name for m in mats), "objects": [o.name for o in obs]}
     no_mat = [o.name for o in obs if not any(s.material for s in o.material_slots)]
     ng = build_group()
     vals = dict(Wetness=wetness, Puddles=puddles, Ripples=ripples, Streaks=streaks, Snow=snow,
-                Porosity=porosity, Scale=scale)
+                Porosity=porosity, Scale=scale / unit)
     for m in mats:
         _apply_mat(m, ng, vals)
     res = {"ok": True, "materials": sorted(m.name for m in mats), "objects": [o.name for o in obs],
@@ -345,11 +342,11 @@ def run(objects=None, wetness=0.0, puddles=0.0, ripples=0.0, streaks=0.0, snow=0
             md = o.modifiers.get(SNOW_GN) or o.modifiers.new(SNOW_GN, "NODES")
             md.node_group = sg
             ids = {i.name: i.identifier for i in sg.interface.items_tree if getattr(i, "in_out", "") == "INPUT"}
-            for k, v in (("Coverage", snow or 0.7), ("Depth", snow_depth), ("Noise Scale", scale), ("Material", smat)):
+            for k, v in (("Coverage", snow or 0.7), ("Depth", snow_depth / unit), ("Noise Scale", scale / unit), ("Material", smat)):
                 getattr(md.properties.inputs, ids[k]).value = v
         res["snow_geometry"] = {"modifier": SNOW_GN, "depth_m": snow_depth}
     if vertex_mask:
-        res["vertex_mask"] = [_vertex_mask(o, puddles, snow, scale) for o in obs][:1]
+        res["vertex_mask"] = [_vertex_mask(o, puddles, snow, scale / unit) for o in obs][:1]
     if ripples and not puddles:
         res["note"] = "ripples only show inside puddles (--puddles > 0)"
     return res

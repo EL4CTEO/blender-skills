@@ -32,10 +32,11 @@ def _frames(path):
     """Sorted frame files for a folder or a # pattern, else None."""
     p = bpy.path.abspath(path)
     if os.path.isdir(p):
-        files = sorted(f for f in glob.glob(os.path.join(p, "*")) if f.lower().endswith(IMAGE))
+        files = sorted(f for f in glob.glob(os.path.join(glob.escape(p), "*")) if f.lower().endswith(IMAGE))
         return files or None
     if "#" in p:
-        files = sorted(glob.glob(re.sub(r"#+", "*", p)))
+        # Match exactly the requested number of digits. Exclude thumbnails, proxies and backups.
+        files = sorted(glob.glob(re.sub(r"#+", lambda m: "[0-9]" * len(m.group()), glob.escape(p))))
         return files or None
     return None
 
@@ -66,7 +67,9 @@ def _add_clip(sed, path, channel, start, fps, still_seconds):
 
 
 def _output(sc, out):
-    path = bpy.path.abspath(out)
+    path = os.path.abspath(bpy.path.abspath(out))
+    if out.endswith(("/", os.sep)):
+        path += os.sep
     st = sc.render.image_settings
     if path.lower().endswith((".mp4", ".mov", ".mkv")):
         st.media_type = "VIDEO"  # 5.0+: set the media type before the file format
@@ -85,7 +88,21 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
         title_seconds=3.0, audio=None, audio_fade=1.0, out=None, render=False, scene="Edit", **_):
     if not clips:
         raise ValueError("--clips is required")
-    sc = bpy.data.scenes.get(scene) or bpy.data.scenes.new(scene)
+    if render and not out:
+        raise ValueError("--render needs --out")
+    if fps <= 0 or min(resolution) <= 0 or crossfade < 0 or still_seconds <= 0:
+        raise ValueError("use positive fps, resolution and still length and a non-negative crossfade")
+    sc = bpy.data.scenes.get(scene)
+    if sc and not bx.owns(sc, "vse_edit"):
+        raise ValueError(f"{scene!r} belongs to another edit. Pass a new --scene name")
+    for path in clips:
+        full = bpy.path.abspath(path)
+        if not (os.path.isfile(full) and full.lower().endswith(IMAGE + MOVIE)) and not _frames(path):
+            raise ValueError(f"missing or unsupported clip: {path}")
+    if audio and not os.path.isfile(bpy.path.abspath(audio)):
+        raise FileNotFoundError(audio)
+    if sc is None:
+        sc = bx.tag(bpy.data.scenes.new(scene), "vse_edit")
     sc.render.fps, sc.render.fps_base = int(fps), 1.0
     sc.render.resolution_x, sc.render.resolution_y = resolution
     sc.render.resolution_percentage = 100
@@ -96,13 +113,16 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
     for nm in [s.name for s in sed.strips]:  # removing a clip also removes its crossfade
         if nm in sed.strips:
             sed.strips.remove(sed.strips[nm])
-    placed, start, prev = [], 1, None
+    placed, start, prev, last_overlap = [], 1, None, 0
     for i, c in enumerate(clips):
         ch = 1 + i % 2
         st, snd = _add_clip(sed, c, ch, start, fps, still_seconds)
         info = {"name": st.name, "start": st.left_handle, "end": st.right_handle}
         if prev is not None and crossfade > 0:
-            xf = min(crossfade, prev.right_handle - prev.left_handle - 1, st.right_handle - st.left_handle - 1)
+            # Do not let two dissolves overlap on a short intermediate clip.
+            xf = max(0, min(crossfade, prev.right_handle - prev.left_handle - last_overlap - 1,
+                            st.right_handle - st.left_handle - 1))
+            last_overlap = xf
             if xf > 0:  # slide the new clip back to overlap, then fade across the overlap
                 shift = prev.right_handle - xf - st.left_handle
                 st.frame_start += shift
@@ -124,11 +144,12 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
         a = sed.strips.new_sound("Music", bpy.path.abspath(audio), 8, 1)
         if a.right_handle > end + 1:
             a.right_handle = end + 1
+        end_music = min(end, int(a.right_handle) - 1)
         fade = max(1, round(audio_fade * fps))
         a.volume = 1.0
-        a.keyframe_insert("volume", frame=max(1, end - fade))
+        a.keyframe_insert("volume", frame=max(1, end_music - fade))
         a.volume = 0.0
-        a.keyframe_insert("volume", frame=end)
+        a.keyframe_insert("volume", frame=end_music)
         a.volume = 1.0
     res = {"ok": True, "scene": sc.name, "clips": placed, "frame_end": end, "fps": int(fps),
            "duration_s": round(end / fps, 3), "strips": len(sed.strips)}
@@ -139,10 +160,20 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
         path = _output(sc, out)
         res["out"] = path
         if render:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
             with bpy.context.temp_override(scene=sc):
-                bpy.ops.render.render(animation=True, scene=sc.name)
+                status = bpy.ops.render.render(animation=True, scene=sc.name)
+            if status != {"FINISHED"}:
+                raise RuntimeError(f"VSE render failed: {sorted(status)}")
             if sc.render.image_settings.media_type == "VIDEO":
-                res["bytes"] = os.path.getsize(path) if os.path.exists(path) else 0
+                path = res["out"] = sc.render.frame_path()
+                res["bytes"] = os.path.getsize(path)
+                if not res["bytes"]:
+                    raise RuntimeError(f"empty video: {path}")
+            else:
+                for f in range(sc.frame_start, sc.frame_end + 1):
+                    if not os.path.getsize(sc.render.frame_path(frame=f)):
+                        raise RuntimeError(f"empty frame: {f}")
     return res
 
 
