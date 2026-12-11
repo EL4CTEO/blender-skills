@@ -17,7 +17,7 @@ Never assume a generated or edited mesh is correct. Check it with numbers, then 
    Profiles: `game` (default), `render` (lenient), `print` (watertight required), `roblox` (20k tris/mesh, watertight, no n-gons, ≤4 influences).
 2. **Fix every `errors` entry** (table below), then re-run until `"pass": true`. Each warning must be either fixed or explicitly accepted, with the reason reported to the user.
 3. **Visual check, always**:
-   - Live: MCP `look` with `mode="angles"` on the targets, once in `material`/`solid` shading and once in `wireframe`. Use `xray` for internals.
+   - Live: `jump_to_view3d_object_by_name` per target, then `get_screenshot_of_area_as_image` of the 3D Viewport; for a closer review call `scripts/review_shots.py` through `execute_blender_code` (`--mode solid|random|wire|material`).
    - Headless: `scripts/review_shots.py -- --objects ... --mode random` (one color per object, which makes detached pieces obvious), then `--mode wire` for topology. Open the returned PNG.
 4. Report: tris per object, issues fixed, and remaining accepted warnings.
 
@@ -48,7 +48,7 @@ Never assume a generated or edited mesh is correct. Check it with numbers, then 
 - **Silhouette and proportions** at the target camera distance. Compare with references and real-world size (`ob.dimensions`).
 - **Shading artifacts**: smoothing on hard edges (needs sharp edges/weighted normals), and pinching at poles on curved surfaces.
 - **Intersections that look wrong** (a leg clipping a seat), even though they're "attached".
-- **Interior/hidden geometry** that wastes tris (use `xray`).
+- **Interior/hidden geometry** that wastes tris (check with a `--mode wire` sheet or a live viewport screenshot).
 - **Deformation**: pose the rig at extremes (elbow 140°, knee 150°, shoulder raised) and look for collapsing volume.
 - **Material assignment**: slots and color spaces are checked automatically. Still look at whether each part got the *intended* material.
 

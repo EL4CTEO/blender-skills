@@ -6,8 +6,8 @@ Frames: 1 rest | 10 arms raised | 20 elbows 130 + arms forward | 30 hip flex + k
         | 40 crouch | 50 spine twist + head turn.
 Usage:
   blender -b f.blend -P stress_poses.py -- --armature RIG [--save out.blend]
-  then: MCP look(mode="frames", frames=[1,10,20,30,40,50]) or render the frames; remove with --clear.
-  MCP: import stress_poses; print(stress_poses.run(armature="RIG"))
+  then: review frames 1,10,20,30,40,50 (live MCP: viewport screenshot per frame; headless: render them); remove with --clear.
+  MCP: import stress_poses; result = stress_poses.run(armature="RIG")
 """
 import math
 import os
@@ -40,11 +40,12 @@ def _side(name):
 
 
 def _find(arm, role, side=None):
-    pat = re.compile(ROLES[role], re.I)
+    pat = re.compile(ROLES[role], re.IGNORECASE)
     cands = []
     for pb in arm.pose.bones:
-        base = re.sub(r"^(def-|org-|mch-)", "", pb.name, flags=re.I)
-        base = re.sub(r"[._]?(l|r)(\.\d+)?$", "", base, flags=re.I) if role not in ("spine", "head") else base
+        base = re.sub(r"^(def-|org-|mch-)", "", pb.name, flags=re.IGNORECASE)
+        base = re.sub(r"[._]?(l|r)(\.\d+)?$", "", base,
+                      flags=re.IGNORECASE) if role not in ("spine", "head") else base
         if pat.match(base) and (side is None or _side(pb.name) == side):
             if pb.name.lower().startswith(("mch-", "org-")):
                 continue

@@ -58,7 +58,7 @@ Domain object (`FLUID` modifier `fluid_type="DOMAIN"`, `domain_type="LIQUID"|"GA
 - Always bake before rendering/exporting, and never rely on viewport playback order.
 - GN simulation zones: bake per modifier (`mod.bakes`, `object.geometry_node_bake_single`), or step frames sequentially (script) in background.
 - Point caches in background: stepping frames from `frame_start` fills the cache. `ptcache.bake_all(bake=True)` needs a valid context.
-- Verify with `look(mode="frames")` plus the numbers (`min_z` ≈ the collider top = contact, no tunnelling).
+- Verify visually (live: step frames and take viewport screenshots; headless: `blender-asset-qa/scripts/review_shots.py` on sampled frames) plus the numbers (`min_z` ≈ the collider top = contact, no tunnelling).
 
 ## Gotchas
 - Objects tunnelling through colliders: thin colliders, too few substeps, or too-fast motion. Thicken, raise substeps/quality, or use a bigger collision distance.

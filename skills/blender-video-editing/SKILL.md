@@ -17,8 +17,9 @@ scripts/vse_edit.py -- --clips //renders/sh010/ //renders/sh020/ //logo.png --cr
 scripts/vse_edit.py -- --clips a.mp4 b.mp4 c.mp4 --crossfade 0 --fps 24 --out //review/f_#### --render   # hard cuts to PNG
 ```
 ```python
-import track_camera; print(track_camera.run(clip="C:/shots/sh010.mp4", focal=35, sensor=36))  # live/MCP only
+import track_camera; result = track_camera.run(clip="C:/shots/sh010.mp4", focal=35, sensor=36)  # live MCP only
 ```
+Motion tracking needs a live session with a window. If no `blender-mcp` session is connected, **stop and ask** the user — do not fall back to headless (the script refuses to run in `-b`).
 
 ## vse_edit.py
 - Builds into its own `Edit` scene (`--scene`), so 3D scenes stay untouched. Clips go on alternating channels 1/2, crossfades (`CROSS`) on 3, the title on 4, clip audio on 6/7 (movies get their sound strip), and music on 8 (trimmed to the edit with a `--audio-fade` volume fade-out).

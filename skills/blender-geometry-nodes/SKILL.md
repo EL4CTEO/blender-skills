@@ -41,7 +41,7 @@ Zones need `input.pair_with_output(output)` (spec key `pairs`), plus items on th
 1. Sketch the data flow: source geometry → selection/masks (fields) → generate/instance → transform/randomize → realize/merge → set materials/shading → output.
 2. `--describe` every node type you'll use, then write the spec and build. Check `node_warnings` and the evaluated counts.
 3. Expose only meaningful inputs (density, seed, scale range, materials), with min/max set.
-4. Look at it (`look`), check `blender-asset-qa` if the result will be exported (realized geometry), and check `blender-game-optimization` for instance counts and tris.
+4. Look at it (live: `jump_to_view3d_object_by_name` + `get_screenshot_of_area_as_image`; headless: `blender-asset-qa/scripts/review_shots.py`), check `blender-asset-qa` if the result will be exported (realized geometry), and check `blender-game-optimization` for instance counts and tris.
 5. Ship: either keep it procedural (the .blend/asset library), or apply the modifier / `visual_geometry_to_objects` for exporters.
 
 ## Rules

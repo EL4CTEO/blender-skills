@@ -10,7 +10,7 @@ Steps (combine freely):
 Usage:
   blender -b f.blend -P rigify_build.py -- --add basic_human --fit Body --generate --game-skeleton [--save out.blend]
   MCP: import rigify_build as r; print(r.run(add="basic_human", fit="Body", generate=True))
-After --add/--fit: place joints (edit bones) to the mesh, check with look (xray), then --generate.
+After --add/--fit: place joints (edit bones) to the mesh, check in a wireframe view, then --generate.
 """
 import os
 import sys
@@ -136,7 +136,7 @@ def game_skeleton(rig, strip=True):
                 if strip:
                     for g in ob.vertex_groups:
                         if g.name.startswith("DEF-"):
-                            g.name = g.name[4:]
+                            g.name = g.name.removeprefix("DEF-")
                 if ob.parent == rig:
                     mw = ob.matrix_world.copy()
                     ob.parent = gs

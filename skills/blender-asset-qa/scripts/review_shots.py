@@ -6,7 +6,8 @@ else viewport material colors; with a mix, untextured parts show their viewport 
 Usage:
   blender -b f.blend -P review_shots.py -- [--objects A B] [--out //review.png]
       [--views front right back left top three_quarter] [--mode solid|random|wire|material] [--res 512]
-  MCP: prefer the `look` tool; this script is for agents without live viewport access.
+  MCP: call it from execute_blender_code (result = review_shots.run(...)) for review sheets; for a quick
+  single view use jump_to_view3d_object_by_name + get_screenshot_of_area_as_image.
 Returns {"sheet": path, "views": [paths]} - open the PNG with your image reader.
 """
 import math
@@ -53,9 +54,9 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
 
     # snapshot settings we touch, restore after
     r, sh = sc.render, sc.display.shading
-    saved = dict(engine=r.engine, rx=r.resolution_x, ry=r.resolution_y, pct=r.resolution_percentage,
-                 fp=r.filepath, cam=sc.camera, light=sh.light, color=sh.color_type,
-                 cavity=sh.show_cavity, outline=sh.show_object_outline, transp=r.film_transparent)
+    saved = {"engine": r.engine, "rx": r.resolution_x, "ry": r.resolution_y, "pct": r.resolution_percentage,
+             "fp": r.filepath, "cam": sc.camera, "light": sh.light, "color": sh.color_type,
+             "cavity": sh.show_cavity, "outline": sh.show_object_outline, "transp": r.film_transparent}
     hidden = {o: o.hide_render for o in sc.objects}
     temp = []
     try:

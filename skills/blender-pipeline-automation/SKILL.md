@@ -9,9 +9,10 @@ metadata:
 
 # Pipeline Automation
 
-The execution model is in `blender-core` (`run_in_blender.py` finds Blender and prints only the JSON results).
+The execution model is in `blender-core`: live MCP first, headless CLI as the fallback. This skill is about the headless side.
 
 ## Batch one-liners
+`batch_process.py` is **headless only**: it resets the process and replaces the open file by design, so never call it in a live MCP session (from 1.5.0 it refuses, with no override). Run it with `blender -b` or `run_in_blender.py`.
 ```
 blender -b -P scripts/batch_process.py -- --in "assets/**/*.fbx" --op convert --to glb --out export/
 blender -b -P scripts/batch_process.py -- --in library/ --op report                      # inventory JSON lines
@@ -31,15 +32,17 @@ Conversion reports an error for each output that would replace an input or colli
 | `-P script.py` / `--python-expr "..."` | run Python |
 | `--python-exit-code 1` | non-zero exit if the script raises (CI) |
 | `--factory-startup` | ignore user prefs/add-ons (reproducible). Bundled add-ons still load |
+| `--disable-autoexec` | don't run Python drivers/scripts embedded in the opened .blend. Use it for untrusted files |
 | `--addons rigify,io_scene_fbx` | enable specific add-ons |
 | `-E CYCLES -o //out/#### -F PNG -s 1 -e 10 -a` / `-f 5` | render (`blender-rendering`) |
 | `--command extension build/validate/install-file` | extension tooling (`blender-addon-development`) |
 | `-- --my args` | everything after `--` goes to the script (`sys.argv[sys.argv.index("--")+1:]`) |
 | `--log "*"`, `--debug-python` | debugging. 5.0 changed the log format, so don't regex progress lines |
 Environment variables: `BLENDER_USER_SCRIPTS`, `BLENDER_USER_EXTENSIONS`, `BLENDER_SYSTEM_PYTHON`. Use `OCIO` for custom color configs.
+`run_in_blender.py` (see `blender-core`) wraps this. From 1.5.0 it takes `--disable-autoexec` (opt-in, placed before the blend path; use it for untrusted `.blend` files) and `--timeout` (default 1800 s, kills the whole process group on expiry; `--timeout 0` disables it for long bakes and renders). Until then, pass `--disable-autoexec` to `blender` directly.
 
-## bpy as a Python module
-`pip install bpy==5.3.*` (or `5.2.*` for the LTS) (Python 3.13, matching the Blender release) gives `import bpy` in plain Python, which is handy for pytest/CI/web services. It has no UI and no GPU module by default, and it's large (~300 MB). Version-lock it with the Blender you target. The `bpy` wheel and the CLI behave the same for data API work.
+## bpy as a Python module (host/CI setup only)
+`pip install bpy==5.3.*` (or `5.2.*` for the LTS) — HOST-SETUP-ONLY, on the host or in CI, never during a task — gives `import bpy` in plain Python (Python 3.13, matching the Blender release), which is handy for pytest/CI/web services. It has no UI and no GPU module by default, and it's large (~300 MB). Version-lock it with the Blender you target. The `bpy` wheel and the CLI behave the same for data API work.
 
 ## Library patterns
 - **Append/link**: `bpy.data.libraries.load(path, link=...)` (see `blender-core/references/bpy-patterns.md`). 5.2: `data_from.libraries` exposes nested library paths when loading.
@@ -58,4 +61,4 @@ Environment variables: `BLENDER_USER_SCRIPTS`, `BLENDER_USER_EXTENSIONS`, `BLEND
 - GPU in containers: Cycles CUDA/OptiX needs the NVIDIA container runtime. Otherwise use CPU. EEVEE needs a GPU/EGL even headless.
 
 ## CI recipe (GitHub Actions)
-Download the Linux tarball (`https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz`), cache it, then `blender -b --factory-startup --python-exit-code 1 -P tests/run_all.py`. This repo's `.github/workflows/ci.yml` is a working example.
+Host/CI setup only, never part of a task: download the Linux tarball (`https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz`), verify its SHA256, cache it, then `blender -b --factory-startup --python-exit-code 1 -P tests/run_all.py`. This repo's `.github/workflows/ci.yml` is a working example.

@@ -2,18 +2,9 @@
 
 <p align="center">28 tested Blender skills for AI coding agents: Claude Code, Codex, OpenCode, Gemini CLI, Copilot, Cursor.</p>
 
-<p align="center"><a href="https://trendshift.io/repositories/309530" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/309530/daily?language=Python" alt="EL4CTEO/blender-skills on Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a></p>
-
-<p align="center">
-  <a href="https://github.com/EL4CTEO/blender-skills/releases"><img src="https://img.shields.io/github/v/release/EL4CTEO/blender-skills" alt="release"></a>
-  <a href="https://github.com/EL4CTEO/blender-skills/actions/workflows/ci.yml"><img src="https://github.com/EL4CTEO/blender-skills/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://www.npmjs.com/package/@el4cteo/blender-skills"><img src="https://img.shields.io/npm/v/@el4cteo/blender-skills?color=cb3837&label=npm" alt="npm"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/EL4CTEO/blender-skills" alt="MIT"></a>
-</p>
-
 The full 3D pipeline as Agent Skills: modeling, UVs, texturing, baking, rigging, animation, clothing, hair, environments, toon, optimization, export, rendering, video, weather, simulation and QA. Every script is tested in a real Blender.
 
-**Requires** Blender 5.2 LTS or newer (verified on 5.3). A Blender MCP server is optional: with one, agents work in your open Blender; without, they run Blender in the background.
+**Requires** Blender 5.2 LTS or newer (verified on 5.3). The primary path is the Blender Lab `blender-mcp` server: agents work in your open Blender through MCP, inspect the scene with the server's summary tools and take viewport screenshots. Headless Blender is the fallback, used only when no MCP session is connected (and the agent says so before switching). Asset search/import and AI 3D generation are not part of the skills: recipes start from files you provide.
 
 ## Install
 
@@ -98,23 +89,5 @@ Same model, same prompts: **[see the comparison](https://el4cteo.github.io/blend
 python tools/validate_skills.py   # spec + token budget checks
 python tools/run_tests.py         # headless Blender tests (BLENDER_EXE to override)
 ```
-
-## Star History
-
-<a href="https://star-history.com/#EL4CTEO/blender-skills&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=EL4CTEO/blender-skills&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=EL4CTEO/blender-skills&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=EL4CTEO/blender-skills&type=Date" />
-  </picture>
-</a>
-
-## Contributors
-
-<a href="https://github.com/EL4CTEO/blender-skills/graphs/contributors"><img src="https://contrib.rocks/image?repo=EL4CTEO/blender-skills" alt="Contributors"></a>
-
-## Sponsors
-
-Free and open source. If it saves you time, [sponsoring](https://github.com/sponsors/EL4CTEO) keeps it maintained. Company sponsors get a logo and link here, no paid recommendations.
 
 MIT License

@@ -3,8 +3,13 @@
 
 Checks: frontmatter (name/description rules, name == dir), SKILL.md <= 500 lines and
 token budget, relative links and mentioned *.py scripts resolve, scripts compile, Blender scripts expose run()
-and a Usage docstring, _bpyx copies in sync.
-Usage: python tools/validate_skills.py [--strict]   (--strict: warnings fail too)
+and a Usage docstring, _bpyx copies in sync, plus the runtime contract lints L1-L3:
+L1 no MCP tool names the Blender Lab blender-mcp server does not expose (every non-binary file under skills/),
+L2 the "## Execute" section of blender-core states the steps MCP first -> CLI fallback -> stop and ask, in that
+order, and names blender-mcp + execute_blender_code,
+L3 no runtime installs under skills/ (pip/pipx install, apt/apt-get install|update|upgrade, curl/wget invocations
+with a flag, variable, quoted or URL/path argument) unless the line carries HOST-SETUP-ONLY.
+Usage: python3 tools/validate_skills.py [--strict]   (--strict: warnings fail too)
 """
 import ast
 import pathlib
@@ -19,6 +24,22 @@ LINK_RE = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 SCRIPT_RE = re.compile(r"\b([a-z][a-z0-9_]*\.py)\b")
 # file names used as examples (add-on layout, generic CLI placeholders, this repo's test runner)
 PLACEHOLDER_PY = {"__init__.py", "operators.py", "ui.py", "script.py", "x.py", "run_all.py"}
+FORBIDDEN_TOOLS = (
+    ("look(", re.compile(r"\blook\s*\(")),
+    ("`look`", re.compile(r"`look`")),
+    ("search_assets", re.compile(r"\bsearch_assets\b")),
+    ("import_asset", re.compile(r"\bimport_asset\b")),
+    ("generate_3d", re.compile(r"\bgenerate_3d\b")),
+    ("world_bounding_box", re.compile(r"\bworld_bounding_box\b")),
+)
+CORE_SECTION = "Execute"
+CORE_ORDER = ("mcp first", "cli fallback", "stop and ask")
+CORE_TOOLS = ("blender-mcp", "execute_blender_code")
+INSTALL_RE = re.compile(r"\bpip(?:3|x)?\s+install"
+                        r"|\bapt(?:-get)?\s+(?:install|update|upgrade)"
+                        r"|(?<![\w-])(?:curl|wget)\s+"
+                        r"(?:-|[\"'$]|\S+://|\S+/\S*|\S+\.(?:sh|tar|zip|gz|xz|tgz|whl|deb|rpm))")
+HOST_SETUP_MARK = "HOST-SETUP-ONLY"
 
 
 def tokens(text):
@@ -107,11 +128,66 @@ def check_skill(d, errs, warns):
     return n_tok
 
 
+def skill_files():
+    """Every non-binary file under skills/ (pyc and other binary assets are skipped), with its text."""
+    for p in sorted((ROOT / "skills").rglob("*")):
+        if not p.is_file() or "__pycache__" in p.parts:
+            continue
+        data = p.read_bytes()
+        if b"\x00" in data:
+            continue
+        yield p, data.decode("utf-8", errors="ignore")
+
+
+def section(text, title):
+    """Lowercased body of a '## <title>' section, or '' when the section is missing."""
+    m = re.search(rf"^##\s+{re.escape(title)}\s*$", text, re.MULTILINE)
+    if not m:
+        return ""
+    rest = text[m.end():]
+    nxt = re.search(r"^##\s", rest, re.MULTILINE)
+    return (rest[:nxt.start()] if nxt else rest).lower()
+
+
+def check_contract(errs):
+    """L1 forbidden MCP tool names, L2 blender-core runtime order, L3 no runtime installs."""
+    for p, text in skill_files():
+        rel = p.relative_to(ROOT)
+        for n, line in enumerate(text.splitlines(), 1):
+            for label, rx in FORBIDDEN_TOOLS:
+                if rx.search(line):
+                    errs.append(f"L1 {rel}:{n}: forbidden MCP tool name {label!r} "
+                                "(the Blender Lab blender-mcp server does not expose it)")
+            if INSTALL_RE.search(line) and HOST_SETUP_MARK not in line:
+                errs.append(f"L3 {rel}:{n}: install/download command without the {HOST_SETUP_MARK} marker")
+    core = ROOT / "skills" / "blender-core" / "SKILL.md"
+    if not core.exists():
+        errs.append("L2 skills/blender-core/SKILL.md: file missing")
+        return
+    sec = section(core.read_text("utf-8"), CORE_SECTION)
+    if not sec:
+        errs.append(f"L2 skills/blender-core/SKILL.md: no '## {CORE_SECTION}' section")
+        return
+    prev, prev_step = -1, ""
+    for step in CORE_ORDER:
+        i = sec.find(step)
+        if i < 0:
+            errs.append(f"L2 skills/blender-core/SKILL.md: '## {CORE_SECTION}' lacks the {step!r} step")
+        elif i < prev:
+            errs.append(f"L2 skills/blender-core/SKILL.md: {step!r} must come after {prev_step!r}")
+        else:
+            prev, prev_step = i, step
+    for tool in CORE_TOOLS:
+        if tool not in sec:
+            errs.append(f"L2 skills/blender-core/SKILL.md: '## {CORE_SECTION}' does not name {tool!r}")
+
+
 def main():
     errs, warns, rows = [], [], []
     skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
     for d in skills:
         rows.append((d.name, check_skill(d, errs, warns)))
+    check_contract(errs)
     shared = (ROOT / "shared" / "_bpyx.py").read_bytes()
     for c in (ROOT / "skills").glob("*/scripts/_bpyx.py"):
         if c.read_bytes() != shared:
