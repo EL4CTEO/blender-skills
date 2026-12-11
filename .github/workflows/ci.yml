@@ -78,8 +78,22 @@ jobs:
         run: |
           mkdir -p ~/blender
           file="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
-          curl --fail --show-error --silent --location --retry 3 \
-            "https://download.blender.org/release/Blender${BLENDER_VERSION%.*}/$file" -o "$file"
+          # A CDN edge can return 403 for individual runners. Try Blender's listed university mirrors.
+          path="release/Blender${BLENDER_VERSION%.*}/$file"
+          downloaded=false
+          for origin in https://download.blender.org https://ftp.halifax.rwth-aachen.de/blender https://mirrors.ocf.berkeley.edu/blender; do
+            echo "Fetching $file from $origin"
+            if curl --fail --show-error --silent --location --proto '=https' --retry 2 \
+                --connect-timeout 15 --max-time 300 "$origin/$path" -o "$file"; then
+              downloaded=true
+              break
+            fi
+          done
+          if [[ "$downloaded" != true ]]; then
+            echo "::error::All Blender downloads failed for $file"
+            exit 1
+          fi
+          # Never extract an unverified download, regardless of which mirror served it.
           grep -F "  $file" .github/blender-sha256.txt | sha256sum --check
           tar -xJf "$file" -C ~/blender --strip-components=1
       - name: System libs
