@@ -89,7 +89,9 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
                     continue
                 w = o.copy()
                 w.data = o.data
-                w.modifiers.new("QA_Wire", "WIREFRAME").thickness = wire_t
+                wire = w.modifiers.new("QA_Wire", "WIREFRAME")
+                wire.thickness = wire_t
+                wire.use_even_offset = False  # Avoid long spikes at acute face corners.
                 w.color = (0, 0, 0, 1)
                 sc.collection.objects.link(w)
                 temp.append(w)

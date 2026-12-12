@@ -145,6 +145,35 @@ def test_review_shots_renders_sheet():
     assert max(corner) < 0.99, corner  # background, not white
 
 
+def test_review_shots_wire_stays_near_skinny_triangles():
+    from unittest import mock
+
+    def wedge(bm):
+        a, b, c, d = [bm.verts.new(p) for p in ((-1, 0, 0), (1, 0, 0), (0, 0.001, 0), (0, 0, 1))]
+        for face in ((a, c, b), (a, b, d), (b, c, d), (c, a, d)):
+            bm.faces.new(face)
+
+    source = fx.mesh_object("Wedge", wedge)
+
+    def measure_wire(**_):
+        wire, = (o for o in bpy.context.scene.objects if o.type == "MESH" and o != source)
+        mesh = wire.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        thickness = wire.modifiers[-1].thickness
+        gap = max((v.co - source.closest_point_on_mesh(v.co)[1]).length for v in mesh.vertices)
+        assert 0 < gap <= thickness, gap / thickness
+        return {"CANCELLED"}
+
+    # Inspect the temporary geometry at render time without requiring a GPU.
+    rs = skill_module("blender-asset-qa", "review_shots")
+    with mock.patch.object(bpy.ops, "render") as render:
+        render.render.side_effect = measure_wire
+        try:
+            rs.run(objects=[source.name], mode="wire", views=["front"], out=str(TMP / "wedge.png"))
+        except RuntimeError as err:
+            assert "review render failed" in str(err)
+        render.render.assert_called_once()
+
+
 def test_material_and_texture_delivery_checks():
     ob = fx.unwrap(fx.cube("Crate"))
     good, bad = bpy.data.materials.new("M_Good"), bpy.data.materials.new("M_Bad")
