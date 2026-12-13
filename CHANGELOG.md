@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- `font_coverage`: checks the cmap of a TTF/OTF font for a text object, including a Vietnamese preset.
+- `license_audit`: scans assets in a directory for license and provenance, flagging GPL/AGPL/SSPL/CC-BY-NC.
+
 ## [2.0.0] - 2026-12-12
 
 ### Agent workflows

@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/banner.png" width="420" alt="Blender Agent Skills"></p>
 
-<p align="center"><strong>Blender Agent Skills 2.0.0 · 32 skills · 45 headless tools</strong><br>Blender workflows for Codex, Claude Code, OpenCode, Gemini CLI, Copilot and Cursor.</p>
+<p align="center"><strong>Blender Agent Skills 2.0.0 · 32 skills · 47 headless tools</strong><br>Blender workflows for Codex, Claude Code, OpenCode, Gemini CLI, Copilot and Cursor.</p>
 
 <p align="center"><a href="https://trendshift.io/repositories/309530" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/309530/daily?language=Python" alt="EL4CTEO/blender-skills on Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a></p>
 

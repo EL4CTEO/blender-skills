@@ -56,8 +56,8 @@ python skills/blender-core/scripts/run_in_blender.py --tool qa_check -- --help
 | Precipitation and wetness | `blender-weather-fx` | `precipitation`, `surface_weather`, `lightning` |
 | Physics and caches | `blender-simulation` | `sim_setup` |
 | Operators and panels | `blender-addon-development` | `check_addon`, extension template |
-| Folders and conversion | `blender-pipeline-automation` | `batch_process` |
-| Mesh checks and images | `blender-asset-qa` | `qa_check`, `review_shots` |
+| Folders and conversion | `blender-pipeline-automation` | `batch_process`, `license_audit` |
+| Mesh checks and images | `blender-asset-qa` | `qa_check`, `review_shots`, `font_coverage` |
 | Multi-stage jobs | `blender-workflow-recipes` | stage selection and handoffs |
 
 ## Run and check each handoff

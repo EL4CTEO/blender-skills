@@ -82,6 +82,8 @@ CASES = [
     ("draw ink contours with Grease Pencil Line Art", "blender-stylized-npr"),
     ("bake curvature and thickness from the high-poly source", "blender-texture-baking"),
     ("plan a complete baked prop with LODs from blockout through handoff", "blender-workflow-recipes"),
+    ("check my font covers Vietnamese diacritics before I render the text", "blender-asset-qa"),
+    ("audit asset licenses and provenance in this folder", "blender-pipeline-automation"),
 ]
 
 

@@ -1,6 +1,6 @@
 ---
 name: blender-pipeline-automation
-description: Batch convert a folder of FBX, GLB, OBJ, USD or .blend files in headless Blender. Inventory a library, run a skill over multiple files, shard a job or diagnose CLI and CI automation.
+description: Batch convert a folder of FBX, GLB, OBJ, USD or .blend files in headless Blender. Inventory a library, run a skill over multiple files, shard a job, audit asset licenses and provenance or diagnose CLI and CI automation.
 license: MIT
 metadata:
   author: blender-agent-skills
@@ -31,6 +31,16 @@ python skills/blender-core/scripts/run_in_blender.py --tool batch_process --requ
 2. Use absolute paths for batch roots, scripts and shared resources. Inside per-file operations, `//` resolves against the opened .blend. An interchange import starts with an empty unsaved scene. WSL users targeting a Windows Blender must supply Windows-visible paths inside JSON.
 3. Read one JSON record per file and the final summary. `failed` lists execution errors. `rejected` lists failed checks. An executed check with `pass=false` may still produce a working copy. Treat that copy as diagnostic. With `--require-pass`, exit 3 means the final check did not pass. Missing summary or a nonzero process status means the job needs review.
 4. For parallel work give each process the same frozen input list and one distinct `--shard 0/2` or `--shard 1/2`. Start with two workers and watch RAM, VRAM and disk. Compare the union of completed file paths with the input inventory. Retry failed paths separately after resolving the cause.
+
+## Audit asset provenance
+
+Use `license_audit` to walk a folder and check that each asset has a license sidecar. It reads the nearest `LICENSE`, `COPYING`, `NOTICE` or `README` in the asset's directory or an ancestor up to the root.
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --tool license_audit -- --root library/ --strict
+```
+
+Read `missing` for assets without a sidecar, `forbidden` for AGPL, SSPL, plain GPL, CC-BY-NC or NonCommercial terms, and `warnings` for missing sidecars or a forbidden term that also offers a permissive MIT, BSD or Apache `OR` option. Missing sidecars are warnings unless `--strict` is set, which makes them fail `pass`. `--exts` narrows the asset types and `--max-report` caps each reported list; `truncated` marks a capped result.
 
 ## Reproduce a failure
 

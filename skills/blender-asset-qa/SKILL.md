@@ -1,6 +1,6 @@
 ---
 name: blender-asset-qa
-description: Inspect a Blender mesh for z-fighting, floating parts, flipped normals, holes, UV defects, skin weights and missing textures. Use to review geometry or produce multi-angle visual checks before delivery.
+description: Inspect a Blender mesh for z-fighting, floating parts, flipped normals, holes, UV defects, skin weights, missing textures, text objects and font glyph coverage. Use to review geometry or produce multi-angle visual checks before delivery.
 license: MIT
 metadata:
   author: blender-agent-skills
@@ -29,6 +29,16 @@ Read `ok`, `pass`, `errors`, `warnings`, `skipped` and the per-object counts. `o
 | `roblox` | Per-mesh budget, closed topology, one in-range UV set, no n-gons and influence limits. Check avatar or accessory rules separately. |
 
 Inspect the returned `sheet` and individual `views`. Use `random` for part boundaries, `wire` for topology, `solid` for silhouette and `material` for image placement. Workbench material previews do not evaluate the full shader. Compare the final lighting in a real render when appearance matters. Use a live viewport if available.
+
+## Check text and fonts
+
+Use `font_coverage` to confirm a TTF or OTF font contains every glyph a text object needs. Pass a font file, sample text and the exact text objects:
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend asset.blend --tool font_coverage -- --font FONT.ttf --text "Tiếng Việt" --objects Label
+```
+
+`pass` is true only when a font was checked and none of the requested characters is missing. Read each `fonts` entry: `checked` counts the requested characters, `missing` lists absent glyphs with their codepoints, and `codepoints` counts the font's mapped characters. Only TTF and OTF are accepted. WOFF, WOFF2 and TTC collections are rejected with a message in `errors`. A packed font is read from its packed bytes, so `--font` is not needed when passing `--objects`. Without `--objects` every text object in the scene is checked against its own font.
 
 ## Prioritize defects
 
