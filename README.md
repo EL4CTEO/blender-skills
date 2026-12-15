@@ -15,13 +15,13 @@ Give your coding agent **28 Blender skills** and **45 headless tools** to build 
 
 Each skill teaches the agent how to approach a Blender task, which tools to run and how to check the result. Work on a saved `.blend` in the background or connect a live Blender session to include unsaved edits.
 
-[Compare renders](https://el4cteo.github.io/blender-skills/comparison/) · [Browse skills](AGENTS.md#skills) · [Installation guide](docs/install.md) · [Changelog](CHANGELOG.md)
+[Compare renders and animations](https://el4cteo.github.io/blender-skills/comparison/) · [Browse skills](AGENTS.md#skills) · [Installation guide](docs/install.md) · [Changelog](CHANGELOG.md)
 
 ## What can I ask for?
 
 | Start with | Ask your agent | Review |
 |---|---|---|
-| An empty scene | “Make a lighthouse at blue hour. Let me change the forest density and seed.” | An editable Geometry Nodes setup and a lit preview |
+| An empty scene | “Build a pine forest on a hillside. Let me change the density and seed.” | An editable Geometry Nodes setup and a lit preview |
 | A moving product | “Leave room on the right for a headline. Check all 48 frames.” | A new camera, a saved copy and the frames closest to each edge |
 | A high-poly prop | “Preserve the silhouette with at most 5,000 triangles. Export a GLB and open it again.” | The game asset, its imported triangle count, UVs and dimensions |
 | A character rig | “Find the first frame where the exported elbow stops matching the source.” | A comparison of the evaluated meshes over the animation |
@@ -54,9 +54,13 @@ Choose one method and start a new session. The background runner needs Python 3.
 
 ## With vs without skills
 
-[Compare renders from the same model and prompts](https://el4cteo.github.io/blender-skills/comparison/).
+**Six tasks, 12 independent sessions.** Claude Code ran each brief once with Blender Python alone and once with the skills, using **Sonnet 5.5** and **Blender 5.3.1**. No follow-ups or subagents.
 
-<a href="https://el4cteo.github.io/blender-skills/comparison/"><img src="docs/comparison/media/preview.jpg" alt="Concrete wall without skills on the left and with skills on the right"></a>
+<a href="https://el4cteo.github.io/blender-skills/comparison/#camera"><img src="docs/comparison/media/sonnet-preview.webp" alt="Two rangefinder cameras rendered without skills on the left and with skills on the right"></a>
+
+Without skills on the left, with skills on the right. Drag the slider on the [camera](https://el4cteo.github.io/blender-skills/comparison/#camera), [headphones](https://el4cteo.github.io/blender-skills/comparison/#headphones) or [radio](https://el4cteo.github.io/blender-skills/comparison/#game). Play the [desk lamp](https://el4cteo.github.io/blender-skills/comparison/#lamp), [blanket](https://el4cteo.github.io/blender-skills/comparison/#bed) and [RTS medic](https://el4cteo.github.io/blender-skills/comparison/#rts) side by side.
+
+[View all comparisons](https://el4cteo.github.io/blender-skills/comparison/) · [Prompts and test method](docs/comparison/protocol/README.md)
 
 ## Skills
 
