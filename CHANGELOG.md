@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Agent workflows
+
+- Added a Hermes Agent manifest (`.hermes-plugin/`). Hermes registers all 32 skills as `blender-agent-skills:<skill>` from one link to the checkout, and the routing rule in `AGENTS.md` is injected as a system prompt section, so a Blender task opens `blender-core` first. Install steps are in the README.
+
 ## [2.0.0] - 2026-12-12
 
 ### Agent workflows
