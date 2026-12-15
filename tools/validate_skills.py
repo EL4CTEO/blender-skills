@@ -93,15 +93,19 @@ def check_catalog(skills, errs):
             tools[script.stem] = d.name
     package, codex, claude = (json.loads((ROOT / path).read_text("utf-8")) for path in
                               ("package.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"))
-    if len({m["version"] for m in (package, codex, claude)}) != 1:
-        errs.append("codex, claude and npm versions differ")
+    hermes, _ = frontmatter("---\n" + (ROOT / ".hermes-plugin/plugin.yaml").read_text("utf-8") + "\n---\n")
+    if len({m.get("version") for m in (package, codex, claude, hermes)}) != 1:
+        errs.append("codex, claude, hermes and npm versions differ")
+    if len({m.get("name") for m in (codex, claude, hermes)}) != 1:
+        errs.append("codex, claude and hermes plugin names differ")
     for d in skills:
         entry = d / "SKILL.md"
         if entry.is_file():
             header = entry.read_text("utf-8").split("\n---\n", 1)[0]
             if f'  version: "{package["version"]}"' not in header.splitlines():
                 errs.append(f"{d.name}: metadata.version differs from package.json")
-    for name, description in (("package.json", package["description"]), ("README.md", docs["README.md"])):
+    for name, description in (("package.json", package["description"]), ("README.md", docs["README.md"]),
+                              (".hermes-plugin/plugin.yaml", hermes.get("description", ""))):
         if not re.search(rf"\b{len(skills)} (?:Blender )?skills\b", description):
             errs.append(f"{name}: skill count is stale")
         if not re.search(rf"\b{len(tools)} headless tools\b", description):
