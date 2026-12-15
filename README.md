@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/banner.png" width="420" alt="Blender Agent Skills"></p>
 
-<p align="center"><strong>Blender Agent Skills 2.0.0 · 32 skills · 45 headless tools</strong><br>Blender workflows for Codex, Claude Code, OpenCode, Gemini CLI, Copilot and Cursor.</p>
+<p align="center"><strong>Blender Agent Skills 2.0.0 · 32 skills · 45 headless tools</strong><br>Blender workflows for Codex, Claude Code, OpenCode, Gemini CLI, Copilot, Cursor and Hermes Agent.</p>
 
 <p align="center"><a href="https://trendshift.io/repositories/309530" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/309530/daily?language=Python" alt="EL4CTEO/blender-skills on Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a></p>
 
@@ -77,6 +77,27 @@ cd blender-skills
 ```
 
 On Windows run `.\install\install.ps1 -Agent codex -Project .` from the checkout. The shell installer supports `--agent`, `--project`, `--skills` and `--uninstall`. PowerShell equivalents are `-Agent`, `-Project`, `-Skills` and `-Uninstall`.
+
+**Hermes Agent**
+
+Hermes loads the repo as a plugin, so all 32 skills are registered at once as
+`blender-agent-skills:<skill>` — no installer, no copying. Link the checkout and enable it:
+
+```bash
+# macOS / Linux
+ln -s "$PWD" ~/.hermes/plugins/blender-skills
+hermes plugins enable blender-skills/.hermes-plugin
+```
+
+```powershell
+# Windows (no admin)
+cmd /c mklink /J "$env:LOCALAPPDATA\hermes\plugins\blender-skills" "$PWD"
+hermes plugins enable blender-skills/.hermes-plugin
+```
+
+Start a new session and ask for a Blender task: the agent opens `blender-core` first and reads
+the specialist it needs with `skill_view("blender-agent-skills:blender-…")`. Check the install
+with `hermes plugins show blender-agent-skills`.
 
 ## Run a first check
 
