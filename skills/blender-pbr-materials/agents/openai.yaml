@@ -1,4 +1,4 @@
 interface:
-  display_name: "Blender PBR Materials"
-  short_description: "Build and verify Principled texture networks"
-  default_prompt: "Use $blender-pbr-materials to build a Principled material from these textures and verify each channel and color space."
+  display_name: "Blender Materials and Texturing"
+  short_description: "Build PBR materials, layer wear and place decals"
+  default_prompt: "Use $blender-pbr-materials to build a Principled material and verify its surface detail under grazing light."

@@ -50,4 +50,4 @@ python skills/blender-core/scripts/run_in_blender.py --blend lods.blend --tool m
 - Merge nearby static pieces when they share materials and visibility. Keep independently culled areas separate. Compare draw calls after instancing repeats and consolidating materials through trim sheets or atlases.
 - RGBA8 plus mipmaps uses about 5.3 MiB at 1024², 21.3 MiB at 2048² and 85.3 MiB at 4096². Measure target compression. Pack scalar maps only when they share coordinates, resolution and sampling.
 - Separate collision from visible geometry. Use primitives or simple convex hulls for moving objects. Keep the project's collision naming, such as `UCX_<Mesh>_00` or `-colonly`.
-- For animation, compare deform-bone and influence counts with the platform contract. Normalize after pruning and bake constraints for the target. Re-import the file with `blender-interchange-qa`.
+- For animation, compare deform-bone and influence counts with the platform contract. Normalize after pruning and bake constraints for the target. Re-import the file with `blender-export-pipelines`.

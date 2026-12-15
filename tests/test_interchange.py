@@ -5,7 +5,7 @@ from run_all import TMP, fresh, skill_module
 
 def _modules():
     return (skill_module("blender-export-pipelines", "export_asset"),
-            skill_module("blender-interchange-qa", "check_export"))
+            skill_module("blender-export-pipelines", "check_export"))
 
 
 def test_reimport_rejects_missing_channels_and_wrong_scale():
@@ -97,10 +97,38 @@ def test_position_sampling_requires_source_and_unambiguous_frames():
     path = str(TMP / "args.glb")
     exporter.run(objects=[ob.name], out=path)
     for kwargs in ({"track_vertices": True}, {"frames": "1-5"}, {"frames": "1-5", "frame": 1, "source_objects": ["Block"]},
-                   {"position_tol": float("nan")}):
+                   {"position_tol": float("nan")}, {"center": [0, 0, float("inf")]},
+                   {"center_tol": 0.2}, {"center_tol": -1, "center": [0, 0, 0]},
+                   {"max_materials": -1}):
         try:
             check.run(file=path, **kwargs)
         except ValueError:
             assert "Block" in bpy.context.scene.objects
         else:
             raise AssertionError(kwargs)
+
+
+def test_check_export_measures_placement_materials_and_active_uvs():
+    exporter, check = _modules()
+    ob = fx.unwrap(fx.cube("Crate", location=(1, -2, 0)))
+    for name in ("Wood", "Metal", "Unused"):
+        ob.data.materials.append(bpy.data.materials.new(name))
+    ob.data.polygons[1].material_index = 1
+    valid, invalid = (str(TMP / name) for name in ("valid-uv.glb", "invalid-uv.glb"))
+    exporter.run(objects=[ob.name], out=valid)
+    uv = ob.data.uv_layers.active
+    for i in ob.data.polygons[0].loop_indices:
+        uv.uv[i].vector = (1.5, 0.5)
+    exporter.run(objects=[ob.name], out=invalid)
+    ob.location.x += 0.003
+    bpy.ops.wm.save_as_mainfile(filepath=str(TMP / "moved.blend"))
+    moved = check.run(file=valid, source_objects=["Crate"], center_tol=0.002)
+    assert not moved["pass"] and len(moved["errors"]) == 1 and "center" in moved["errors"][0], moved
+    good = check.run(file=valid, center=[1, -2, 0], max_materials=2, require=["uv01", "materials"])
+    assert good["pass"] and good["imported"]["materials"] == 2, good
+    assert good["imported"]["uv_issues"] == {}, good
+    bad = check.run(file=invalid, center=[1, -2, 0.1], max_materials=1, require=["uv01"])
+    assert not bad["pass"] and len(bad["errors"]) == 3, bad
+    assert len(bad["imported"]["uv_issues"]["Crate"]) == 2, bad
+    # Presence alone remains useful for intentional tiling.
+    assert check.run(file=invalid, require=["uv"])["pass"]

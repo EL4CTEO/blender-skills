@@ -9,7 +9,7 @@ metadata:
 
 # Lighting and look development
 
-Use a repeatable lighting setup for material comparisons. Decide whether the camera, asset or light should move. For a locked composition, portrait safe area or animated subject, use `blender-camera-framing`. For dawn, moonlight or fog, use `blender-time-of-day`.
+Use a repeatable lighting setup for material comparisons. Decide whether the camera, asset or light should move. For a locked composition, portrait safe area or animated subject, use `blender-camera-framing`. For dawn, moonlight or fog, use `blender-weather-fx`.
 
 ## Build a presentation rig
 

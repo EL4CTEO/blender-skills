@@ -28,14 +28,12 @@ NUDGE_SECTION_ID = "blender-agent-skills"
 ENTRY_SKILL = "blender-core"
 
 DEFAULT_NUDGE = (
-    "For any Blender work (modeling, UVs, materials, baking, rigging, animation, shots, "
-    "rendering, export QA) load the blender-core skill first: "
-    'skill_view("blender-agent-skills:blender-core") routes to the 32 blender-agent-skills '
-    "specialists. Work on a saved .blend with the headless runner "
-    "`python skills/blender-core/scripts/run_in_blender.py --list` and "
-    "`--tool NAME -- --help`; read the JSON result (ok = ran, pass = accepted, "
-    "--require-pass enforces it). Never reset a user's live Blender session to get a "
-    "clean context."
+    'For Blender tasks, start with skill_view("blender-agent-skills:blender-core") '
+    "and load the relevant specialist. For unsaved edits use the live bridge if available. "
+    "Never reset a live scene. For background work use the installed runner "
+    '(`python "{runner}" --list`, then `--tool NAME -- --help`). '
+    "Use --blend for a saved scene or --empty for a new one. Save a working copy between edits. "
+    "Read ok for execution and pass for acceptance. Use --require-pass for checks."
 )
 #: The sentence above mirrors the "Working in Blender" rules in AGENTS.md (and the repo's
 #: CLAUDE.md pointer to it); rewrite both together if that routing advice changes.
@@ -115,11 +113,6 @@ def _read_skill(skill_md: Path) -> tuple[str, dict]:
     return str(frontmatter.get("description") or "").strip(), frontmatter
 
 
-def _nudge_text() -> str:
-    """The routing rule registered as this plugin's system prompt section."""
-    return DEFAULT_NUDGE
-
-
 def register(ctx) -> None:
     skills_root = _skills_root()
     if not skills_root.is_dir():
@@ -127,19 +120,14 @@ def register(ctx) -> None:
             "blender-agent-skills plugin: cannot find %s — install (or link) the plugin at "
             "the repo root so skills/ sits beside .hermes-plugin/" % skills_root
         )
-    registered: list[str] = []
-    for skill_md in sorted(skills_root.glob("*/SKILL.md")):
-        name = skill_md.parent.name
-        description, frontmatter = _read_skill(skill_md)
-        ctx.register_skill(name, skill_md, description=description, frontmatter=frontmatter)
-        registered.append(name)
-    if not registered:
+    # Check the entry point before registering anything in a partial checkout.
+    runner = skills_root / ENTRY_SKILL / "scripts" / "run_in_blender.py"
+    if not (skills_root / ENTRY_SKILL / "SKILL.md").is_file() or not runner.is_file():
         raise RuntimeError(
-            "blender-agent-skills plugin: no skills/*/SKILL.md found under %s" % skills_root
-        )
-    if ENTRY_SKILL not in registered:
-        raise RuntimeError(
-            "blender-agent-skills plugin: the %r entry skill is missing from %s"
+            "blender-agent-skills plugin: the %r entry skill or its runner is missing from %s"
             % (ENTRY_SKILL, skills_root)
         )
-    ctx.register_system_prompt_section(NUDGE_SECTION_ID, _nudge_text(), max_chars=900)
+    for skill_md in sorted(skills_root.glob("*/SKILL.md")):
+        description, frontmatter = _read_skill(skill_md)
+        ctx.register_skill(skill_md.parent.name, skill_md, description=description, frontmatter=frontmatter)
+    ctx.register_system_prompt_section(NUDGE_SECTION_ID, DEFAULT_NUDGE.format(runner=runner), max_chars=900)

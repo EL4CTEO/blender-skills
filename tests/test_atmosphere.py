@@ -23,7 +23,7 @@ def _render(tag):
 
 def test_time_presets_sun_color_and_balance():
     fx.street()
-    sm = skill_module("blender-time-of-day", "scene_mood")
+    sm = skill_module("blender-weather-fx", "scene_mood")
     noon = sm.run(time="noon")
     assert noon["key"]["color"][2] > 0.6 and abs(noon["exposure"]) < 0.3, noon
     sunset = sm.run(time="sunset")
@@ -39,7 +39,7 @@ def test_time_presets_sun_color_and_balance():
 
 def test_night_renders_darker_than_noon():
     fx.street()
-    sm = skill_module("blender-time-of-day", "scene_mood")
+    sm = skill_module("blender-weather-fx", "scene_mood")
     sm.run(time="noon")
     day = _render("noon")
     sm.run(time="night")
@@ -49,7 +49,7 @@ def test_night_renders_darker_than_noon():
 
 def test_fog_density_from_visibility_and_moods():
     fx.street()
-    sm = skill_module("blender-time-of-day", "scene_mood")
+    sm = skill_module("blender-weather-fx", "scene_mood")
     r = sm.run(time="morning", fog_visibility=150, fog_height=4)
     assert abs(r["fog"]["density"] - 3.912 / 150) < 1e-4, r
     fog = bpy.data.objects[r["fog"]["object"]]

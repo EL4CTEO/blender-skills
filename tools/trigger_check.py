@@ -13,6 +13,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = [
+    ("paint chipped edges and grime over a Principled metal material", "blender-pbr-materials"),
+    ("light a rainy street at blue hour with wet surfaces and lightning", "blender-weather-fx"),
+    ("verify UVs and material counts on a re-imported GLB with a triangle budget", "blender-export-pipelines"),
+    ("check camera framing and product coverage while reserving copy space", "blender-camera-framing"),
     ("rig my character with rigify and fix the weight painting", "blender-character-rigging"),
     ("bake a normal map from the high poly sculpt onto the low poly", "blender-texture-baking"),
     ("export this skeletal mesh to unreal engine", "blender-export-pipelines"),
@@ -32,15 +36,15 @@ CASES = [
     ("bevel and boolean a hard-surface equipment case with weighted normals", "blender-hardsurface-modeling"),
     ("sculpt a creature with multires and voxel remesh", "blender-sculpting"),
     ("organize collections, naming conventions and asset library", "blender-scene-setup"),
-    ("make a complete game-ready character from an AI generated mesh", "blender-workflow-recipes"),
+    ("make a complete game-ready character from an AI generated mesh", "blender-core"),
     ("run bpy code in blender headless via the cli", "blender-core"),
     ("roblox layered clothing cage and R15 export", "blender-export-pipelines"),
-    ("golden hour sunset lighting with volumetric fog", "blender-time-of-day"),
-    ("make it a moonlit night scene with stars", "blender-time-of-day"),
+    ("golden hour sunset lighting with volumetric fog", "blender-weather-fx"),
+    ("make it a moonlit night scene with stars", "blender-weather-fx"),
     ("rainy street with puddles, wet surfaces and lightning", "blender-weather-fx"),
     ("snow falling and snow cover on the roofs", "blender-weather-fx"),
-    ("add edge wear, grime and dust to this crate material", "blender-texturing"),
-    ("place a decal sticker on the wall", "blender-texturing"),
+    ("add edge wear, grime and dust to this crate material", "blender-pbr-materials"),
+    ("place a decal sticker on the wall", "blender-pbr-materials"),
     ("anime cel shading with outlines for my character", "blender-stylized-npr"),
     ("groom hair on the head and make hair cards for the game", "blender-hair-grooming"),
     ("generate a mountain terrain heightmap for unreal", "blender-environment-kits"),
@@ -58,9 +62,9 @@ CASES = [
     ("adjust saturation in scene-linear space without changing the existing grade", "blender-compositing"),
     ("open an SPZ capture and inspect the point budget and opacity", "blender-gaussian-splats"),
     ("clean up a gaussian splat scan in a PLY file without losing spherical harmonics", "blender-gaussian-splats"),
-    ("re-import my delivered GLB and compare its dimensions with the original mesh", "blender-interchange-qa"),
-    ("find why the character has broken deformation after a round-trip FBX export", "blender-interchange-qa"),
-    ("did morph targets and animated vertex positions survive the export", "blender-interchange-qa"),
+    ("re-import my delivered GLB and compare its dimensions with the original mesh", "blender-export-pipelines"),
+    ("find why the character has broken deformation after a round-trip FBX export", "blender-export-pipelines"),
+    ("did morph targets and animated vertex positions survive the export", "blender-export-pipelines"),
     ("which tools can I use to inspect the open blend via MCP", "blender-core"),
     ("debug a manifest error and registration when I reload this extension", "blender-addon-development"),
     ("check missing textures and flipped normals before delivery", "blender-asset-qa"),
@@ -81,7 +85,7 @@ CASES = [
     ("pin the cloth corners and bake the cache with colliders", "blender-simulation"),
     ("draw ink contours with Grease Pencil Line Art", "blender-stylized-npr"),
     ("bake curvature and thickness from the high-poly source", "blender-texture-baking"),
-    ("plan a complete baked prop with LODs from blockout through handoff", "blender-workflow-recipes"),
+    ("plan a complete baked prop with LODs from blockout through handoff", "blender-core"),
 ]
 
 

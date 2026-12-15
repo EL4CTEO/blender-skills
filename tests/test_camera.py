@@ -1,3 +1,5 @@
+import json
+
 import bpy
 import fixtures as fx
 from bpy_extras.object_utils import world_to_camera_view
@@ -93,3 +95,56 @@ def test_evaluated_modifier_increases_bounds():
     mod.count = 8
     report = tool.run(objects=["Subject"])
     assert not report["pass"] and "right" in report["failures"][0]["issues"], report
+
+
+def test_vertex_fit_fills_a_safe_area_across_a_nested_collection():
+    tool = skill_module("blender-camera-framing", "camera_frame")
+    scene = bpy.context.scene
+    group = bpy.data.collections.new("Product")
+    scene.collection.children.link(group)
+    child = bpy.data.collections.new("Assembly")
+    group.children.link(child)
+    ball = fx.uv_sphere("Body")
+    child.objects.link(ball)
+    group.objects.link(bpy.data.objects.new("Rig", None))
+    fx.cube("Unrelated", size=100)
+    ball.keyframe_insert("location", frame=1)
+    ball.location.x = 0.3
+    ball.keyframe_insert("location", frame=6)
+    scene.frame_set(3, subframe=0.25)
+    safe = (0.08, 0.05, 0.58, 0.80)
+    settings = dict(collection=group.name, frames="1-6", safe=safe)
+    for mode in ("PERSP", "ORTHO"):
+        tool.run(**settings, create="Box" + mode, projection=mode, activate=True, azimuth=45)
+        loose = tool.run(**settings, vertices=True, min_fill=0.95)
+        assert not loose["pass"] and loose["underfilled"] and loose["failed_count"] == 0, loose
+        out = tool.run(**settings, create="Tight" + mode, projection=mode, vertices=True,
+                       activate=True, azimuth=45, min_fill=0.99)
+        assert out["pass"] and abs(out["fill"] - 1) < 1e-5 and out["subjects"] == ["Body"], out
+        assert json.loads(json.dumps(out))["bounds"] == out["bounds"]
+        assert tool.run(**settings, vertices=True)["bounds"] == out["bounds"]
+        assert (scene.frame_current, scene.frame_subframe) == (3, 0.25)
+        coords = []
+        for frame in range(1, 7):
+            scene.frame_set(frame)
+            coords.extend(world_to_camera_view(scene, scene.camera, ball.matrix_world @ v.co)
+                          for v in ball.data.vertices)
+        xs, ys, _ = zip(*coords)
+        actual = min(xs), min(ys), max(xs), max(ys)
+        assert max(abs(a - b) for a, b in zip(actual, out["bounds"])) < 1e-5, (actual, out)
+        scene.frame_set(3, subframe=0.25)
+
+
+def test_vertex_fit_rejects_bad_subjects_without_creating_a_camera():
+    tool = skill_module("blender-camera-framing", "camera_frame")
+    text = bpy.data.objects.new("Caption", bpy.data.curves.new("Type", "FONT"))
+    bpy.context.scene.collection.objects.link(text)
+    for kwargs in ({"collection": "Missing"}, {"objects": ["Caption"], "vertices": True},
+                   {"objects": ["Caption"], "collection": "X"}, {"objects": ["Caption"], "min_fill": 1.1}):
+        try:
+            tool.run(**kwargs, create="Invalid")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(kwargs)
+        assert "Invalid" not in bpy.data.objects and "Invalid" not in bpy.data.cameras

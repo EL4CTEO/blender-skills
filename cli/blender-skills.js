@@ -167,7 +167,15 @@ function main(argv) {
   if (o.cmd === "version") return console.log(require("../package.json").version);
   const skills = available();
   if (o.cmd === "list") return console.log(skills.join("\n"));
-  for (const s of o.skills) if (!skills.includes(s)) throw new Error(`no skill "${s}"; run  blender-skills list`);
+  const mapping = path.join(SKILLS, "blender-core", "scripts", "skill_aliases.txt");
+  const aliases = new Map(fs.readFileSync(mapping, "utf8").trim().split(/\r?\n/).map(line => line.split(/\s+/)));
+  if (o.cmd === "uninstall") {
+    // Removing a legacy copy must never remove the broader, newly installed skill.
+    for (const name of aliases.keys()) if (/^blender-[a-z0-9-]+$/.test(name)) skills.push(name);
+  } else {
+    o.skills = o.skills.map(name => aliases.get(name) || name);
+  }
+  for (const s of o.skills) if (!skills.includes(s)) throw new Error(`no skill "${s}"; run blender-skills list`);
   const chosen = o.skills.length ? skills.filter((s) => o.skills.includes(s)) : skills;
   const seen = new Set();
   const agents = o.agents.includes("auto")
@@ -179,6 +187,12 @@ function main(argv) {
     seen.add(dst);
     if (o.cmd === "install") fs.mkdirSync(dst, { recursive: true });
     let count = 0;
+    for (const [old, current] of aliases) {
+      if (o.cmd === "install" && chosen.includes(current) && /^blender-[a-z0-9-]+$/.test(old)
+          && fs.existsSync(path.join(dst, old, "SKILL.md"))) {
+        console.warn(`${old} is now in ${current}. Review the old copy before removing it with uninstall --skills ${old}.`);
+      }
+    }
     for (const name of chosen) {
       const to = path.join(dst, name);
       if (o.cmd === "uninstall") {

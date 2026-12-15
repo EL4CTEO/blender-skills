@@ -174,6 +174,55 @@ def test_review_shots_wire_stays_near_skinny_triangles():
         render.render.assert_called_once()
 
 
+def test_review_wire_thickness_accounts_for_parent_scale_and_restores_state():
+    from unittest import mock
+    ob = fx.cube("Scaled")
+    parent = bpy.data.objects.new("Parent", None)
+    bpy.context.scene.collection.objects.link(parent)
+    ob.parent = parent
+    ob.scale = (5, 2, 1)
+    parent.scale = (4, 4, 4)
+    parent.hide_render = True
+    mesh, color = ob.data, tuple(ob.color)
+    review = skill_module("blender-asset-qa", "review_shots")
+    expected = review._bounds([ob])[1] * 0.006
+
+    def measure(**_):
+        wire, = (o for o in bpy.context.scene.objects if o.type == "MESH" and o != ob)
+        assert abs(20 * wire.modifiers[-1].thickness - expected) < 1e-6
+        return {"CANCELLED"}
+
+    with mock.patch.object(bpy.ops, "render") as op:
+        op.render.side_effect = measure
+        for _ in range(2):
+            try:
+                review.run(objects=[ob.name], mode="wire", views=["right"], out=str(TMP / "scaled.png"))
+            except RuntimeError as err:
+                assert "review render failed" in str(err)
+            else:
+                raise AssertionError("cancelled render returned success")
+            assert tuple(ob.color) == color and ob.data == mesh and not ob.modifiers
+            assert parent.hide_render and len(bpy.context.scene.objects) == 2
+            assert not bpy.data.cameras
+        assert op.render.call_count == 2
+
+
+def test_reviews_reject_partial_scope_and_unsafe_output():
+    ob = fx.cube("Part")
+    helper = bpy.data.objects.new("Pivot", None)
+    bpy.context.scene.collection.objects.link(helper)
+    review = skill_module("blender-asset-qa", "review_shots")
+    for fn, kwargs in [(_qa().run, {"objects": [ob.name, helper.name]}),
+                       (_qa().run, {"objects": [ob.name], "eps": float("nan")}),
+                       (review.run, {"objects": [ob.name, helper.name]}),
+                       (review.run, {"objects": [ob.name], "out": str(TMP / "source.blend")})]:
+        try:
+            fn(**kwargs)
+        except ValueError:
+            continue
+        raise AssertionError(kwargs)
+
+
 def test_material_and_texture_delivery_checks():
     ob = fx.unwrap(fx.cube("Crate"))
     good, bad = bpy.data.materials.new("M_Good"), bpy.data.materials.new("M_Bad")

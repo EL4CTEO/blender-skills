@@ -1,22 +1,13 @@
----
-name: blender-interchange-qa
-description: Re-import a delivered GLB, FBX, USDZ or other mesh export in a clean Blender process. Compare dimensions, triangles, UVs, materials, skin, morph targets and animated vertex positions with the source or a specification. Diagnose round-trip losses or broken deformation.
-license: MIT
-metadata:
-  author: blender-agent-skills
-  version: "2.0.0"
----
-
 # Verify the delivered file
 
-Run this after exporting geometry or when diagnosing an import complaint. `blender-asset-qa` checks the working mesh. `blender-export-pipelines` writes the file. This check reads the **actual delivery** using Blender's importer. For a character, request the skin, morphs and animation separately. One can survive while the others go missing.
+Use `check_export` to inspect the delivered file independently of the source scene. For a character, request the skin, morphs and animation separately. One can survive while the others go missing.
 
 ## Choose a comparison
 
 **Known specification.** The following asset should measure 0.6 × 0.5 × 0.9 meters, stay within its triangle budget and have UVs and assigned materials.
 
 ```bash
-python skills/blender-core/scripts/run_in_blender.py --tool check_export --require-pass -- --file Chair.glb --dimensions 0.6 0.5 0.9 --tolerance 0.01 --max-tris 10000 --require uv materials --names Chair
+python skills/blender-core/scripts/run_in_blender.py --tool check_export --require-pass -- --file Chair.glb --dimensions 0.6 0.5 0.9 --tolerance 0.01 --max-tris 10000 --max-materials 3 --require uv materials --names Chair
 ```
 
 **Same asset before and after transfer.** Supply the saved source file and the exact source meshes that should appear together in one export. Use a matched pose. For a rig, give the skinned mesh names, not the armature name.
@@ -44,7 +35,9 @@ python skills/blender-core/scripts/run_in_blender.py --blend rig.blend --tool ch
 
 - `ok` means the import and measurements completed. `pass` is the acceptance decision. `--require-pass` exits 3 for a rejected check. Inspect `errors` and `imported` before changing anything.
 - `--source-objects` compares summed evaluated triangle count, skinned mesh count, non-Basis morph count and world-space XYZ extents in meters. It uses exactly those meshes. Explicit `--dimensions` overrides the size target. For intentional LODs, changed topology or merged objects use a specification instead.
-- Dimensions come from transformed vertices at the evaluated frame. Tolerance is relative per axis with a 0.00001 m absolute floor. Equal size says nothing about pivot, handedness or placement. Compare orientation against a recognizable asymmetric feature.
+- Dimensions come from transformed vertices at the evaluated frame. Tolerance is relative per axis with a 0.00001 m absolute floor. For placement, `--center-tol 0.002` compares the world bounding box center against the source within 2 mm. Supply `--center X Y Z` to specify a target in meters (default tolerance 0.0001 m). Check pivot and orientation separately.
+- `--max-materials` counts distinct materials assigned to imported faces. Unused slots do not consume this budget. Request `materials` as well to reject missing assignments.
+- For a single texture tile, `--require uv01` checks the active UV set for finite coordinates within 0–1 and collapsed UV triangles. `imported.uv_issues` names up to 20 affected meshes. Overlaps, padding and distortion need a separate inspection. For tiled textures or UDIMs use `uv`.
 - `--require uv materials` checks layer and face assignment presence across meshes. `textures` requires an imported file image. Missing external files fail the check. None of these prove the right image is wired to the right channel.
 - `skin` needs an armature and a nonzero deform weight. `morphs` needs a non-Basis key. `animation` needs a keyed action. Check influence limits, weight normalization, morph response and root motion in the target application.
 

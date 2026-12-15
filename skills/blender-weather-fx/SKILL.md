@@ -1,19 +1,29 @@
 ---
 name: blender-weather-fx
-description: Create looping rain, falling snow, ash or embers in Blender. Add wet surfaces, puddles, ripples, snow cover and storm lightning, with geometry or masks for real-time use.
+description: Light a Blender sky for dawn, golden hour, sunset or a moonlit night with stars. Set exposure and volumetric fog. Create looping rain, snow, ash or embers, wet surfaces, puddles, ripples, snow cover and storm lightning.
 license: MIT
 metadata:
   author: blender-agent-skills
   version: "2.0.0"
 ---
 
-# Weather effects
+# Sky, atmosphere and weather
 
-Start with the shot camera, effective fps, frame range, distance to the subject and named ground surfaces. Check for a meter-scale scene. Use `blender-time-of-day` to establish the sky before weather. Render a dry baseline. Preserve the world and original materials in a separate file.
+Check the shot camera, horizon, unit scale, world and existing lights. Preserve the original in a separate file. If the sky is approved, keep it and start with the precipitation or surface layer. The presets assume meter-scale scenes.
+
+## Establish time of day
+
+Choose key direction before exposure. Compare a dry baseline with the same camera and view transform. For the night street below, start with
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend street.blend --tool scene_mood -- --time night --moon-elevation 30 --fog-visibility 250 --no-grade --save night.blend
+```
+
+`--heading` points toward +Y at 0° and +X at 90°. Check the brightest practical light and the shadow side of the subject. Compare contrast at two known distances before adding more fog. For dawn, sun angles, exposure or moonlight, see [sky and fog](references/sky-and-fog.md). For studio lights and HDRI setups use `blender-lighting-lookdev`.
 
 ## Layer a rainy street
 
-For a 96-frame shot, use the saved output of each command as the next input. Omit lightning for a seamless loop unless its timing has been matched across the cut.
+Check effective fps, duration, distance and ground names. For a 96-frame shot, use the saved output of each command as the next input. Omit lightning for a seamless loop unless its timing has been matched across the cut.
 
 ```bash
 python skills/blender-core/scripts/run_in_blender.py --blend night.blend --tool precipitation -- --type rain --intensity heavy --ground Street Roofs --wind 2 0 --loop-frames 96 --seed 13 --save rain.blend

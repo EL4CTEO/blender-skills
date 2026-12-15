@@ -56,4 +56,4 @@ Read `missing_roles`. A missing bone means the corresponding motion was never te
 - For Unity inspect `profile.humanoid_map`. For Unreal verify retarget chains and root motion. For Roblox R15 use the target template and `blender-export-pipelines/references/roblox.md`. A generic generated hierarchy does not establish compliance.
 - Drive correctives from local joint rotation where needed. Verify zero influence at rest, full influence at the extreme and interpolation between. Recreate drivers in the destination or bake supported channels.
 
-Bake from controls with `blender-animation`. Run `rig_check` on the game skeleton, inspect constraint warnings and visually compare deformation on the same poses. Verify delivered skin and motion with `blender-interchange-qa`.
+Bake from controls with `blender-animation`. Run `rig_check` on the game skeleton, inspect constraint warnings and visually compare deformation on the same poses. Verify delivered skin and motion with `blender-export-pipelines`.

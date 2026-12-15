@@ -1,12 +1,3 @@
----
-name: blender-time-of-day
-description: Light a Blender scene for dawn, golden hour, sunset, a moonlit night with stars, or overcast skies. Set sun and sky, exposure, volumetric fog, city glow and atmospheric mood.
-license: MIT
-metadata:
-  author: blender-agent-skills
-  version: "2.0.0"
----
-
 # Time of day and atmosphere
 
 Decide which side of the subject should receive the key and where a viewer must still read detail. Check the active camera, horizon, world, practical lights, unit scale, view settings and compositor before changing them. For studio or product work use `blender-lighting-lookdev`.
@@ -35,7 +26,7 @@ Heading 0 points toward +Y and 90 toward +X. The default derives from camera yaw
 
 The default scales environment light toward a preset gray-card target and sets view exposure to zero. `exposure` reports the computed correction. `--use-exposure` puts the correction on the view instead. Check `practical_scale` before adjusting lamp power. `--keep-view` preserves the view transform and look. Record exposure separately. The presets assume meter-scale scenes.
 
-`--no-grade` removes a previous generated grade. Review any existing compositor effects and warnings. For a layered grade after the lighting is approved, use `blender-compositing`. For a storm, set the world before using `blender-weather-fx`.
+`--no-grade` removes a previous generated grade. Review any existing compositor effects and warnings. For a layered grade after the lighting is approved, use `blender-compositing`. For a storm, establish the world before layering precipitation and lightning.
 
 ## Check depth
 
@@ -43,6 +34,6 @@ Start with visibility around 1000 m for distant haze, 250 m for a foggy street o
 
 Render the delivery camera. Inspect shadow direction, horizon seams, star visibility, color clipping and the brightest practical. Report the chosen preset, heading, key strength, actual view exposure, fog and outstanding warnings.
 
-- [Light values](references/light-values.md) covers lamp temperatures and power.
-- [Night and moods](references/night-and-moods.md) covers practical placement and contrast.
-- [Fog and volumetrics](references/fog-volumetrics.md) covers density, falloff, samples and engine differences.
+- [Light values](light-values.md) covers lamp temperatures and power.
+- [Night and moods](night-and-moods.md) covers practical placement and contrast.
+- [Fog and volumetrics](fog-volumetrics.md) covers density, falloff, samples and engine differences.

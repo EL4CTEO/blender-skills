@@ -83,7 +83,8 @@ def test_documented_commands_parse_against_installed_tools():
     paths = runner.catalog()
     parsers = {}
     prefix = "python skills/blender-core/scripts/run_in_blender.py "
-    for doc in [ROOT / "README.md", *sorted((ROOT / "skills").glob("*/SKILL.md"))]:
+    for doc in [ROOT / "README.md", ROOT / "docs/install.md", *sorted((ROOT / "skills").glob("*/SKILL.md")),
+                *sorted((ROOT / "skills").glob("*/references/*.md"))]:
         for line_no, line in enumerate(doc.read_text("utf-8").splitlines(), 1):
             if not line.startswith(prefix):
                 continue

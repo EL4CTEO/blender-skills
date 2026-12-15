@@ -104,9 +104,11 @@ def exercise(project, package):
     output = stage("export_asset", "--objects", "Cube", "--out", delivery, scene="final.blend")
     assert output["files"][0]["summary"]["tris"] == 12, output
     checked = stage("check_export", "--file", delivery, "--source-objects", "Cube",
-                    "--frames", "1,3", "--track-vertices", "--require", "uv", "materials", scene="final.blend", gate=True)
+                    "--frames", "1,3", "--track-vertices", "--require", "uv01", "materials",
+                    "--center-tol", "0.001", "--max-materials", "1", scene="final.blend", gate=True)
     assert checked["imported"]["dimensions_m"] == [2.0, 2.0, 2.0], checked
     assert checked["positions"]["samples"] == 2, checked
+    assert checked["imported"]["uv_issues"] == {}, checked
     rejected = stage("check_export", "--file", delivery, "--max-tris", "10", gate=True, expected=3)
     assert rejected["errors"], rejected
     print("OK: installed CLI, JSON errors, saved scenes, PNG, GLB re-import, positive and negative gates")

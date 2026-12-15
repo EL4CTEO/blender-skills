@@ -1,15 +1,17 @@
 ---
 name: blender-export-pipelines
-description: Export Blender assets to Unity, Unreal Engine, Roblox, Godot or the web using FBX, glTF/GLB and USD presets. Use for axes, scale, skeletal meshes, animation clips, R15 attachments and layered clothing cages.
+description: Export assets to Unity, Unreal, Roblox, Godot or the web in FBX, glTF/GLB and USD. Choose axes, clips and scale. Re-import the delivery to compare dimensions, UVs, materials, skin, morph targets and animated vertex positions. Diagnose broken deformation or round-trip losses.
 license: MIT
 metadata:
   author: blender-agent-skills
   version: "2.0.0"
 ---
 
-# Export pipelines
+# Export and verify a delivery
 
 Identify the receiving application, importer, format, intended unit, pivot, clip policy and exact object scope. Inspect a representative import before converting a library. Use `blender-pipeline-automation` for folders of separate inputs.
+
+If you already have the delivery, go directly to [re-import checks and motion comparison](references/verify-delivery.md). Keep the file under test intact. Use a disposable background process because `check_export` replaces its scene during import.
 
 ## Select the destination
 
@@ -49,3 +51,7 @@ python skills/blender-core/scripts/run_in_blender.py --blend delivery.blend --to
 ```
 
 Read the exact file path, byte count and GLB summary, then compare the independently imported asset. Inspect missing files, extents, orientation, materials, UVs and required clips. A Blender re-import shows what that importer could reconstruct. Verify engine-specific results such as collisions, root motion and texture channels in the destination when it is available.
+
+- Use `--source-objects` for an unchanged mesh. For an optimized LOD, compare the target `--dimensions`, `--center`, `--max-tris` and `--max-materials` instead. Matching dimensions alone can hide a shifted object.
+- `--require uv materials` checks presence and face assignments. Use `uv01` for an active UV set inside one tile with no collapsed triangles. Inspect seams and texture placement separately.
+- For animation, use [sampled poses](references/verify-delivery.md#compare-motion). Include joint bends and facial expressions. A passing rest pose can conceal swapped weights.

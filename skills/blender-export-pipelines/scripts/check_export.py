@@ -21,7 +21,7 @@ from mathutils.kdtree import KDTree
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
-REQUIREMENTS = ("uv", "materials", "textures", "skin", "morphs", "animation")
+REQUIREMENTS = ("uv", "uv01", "materials", "textures", "skin", "morphs", "animation")
 
 
 def _skinned(ob):
@@ -126,13 +126,39 @@ def _compare_positions(stream, frames, tolerance, track):
             "failed_count": len(failed), "failures": failed[:20]}
 
 
-def _geometry(objects=None):
+def _uv_issues(mesh):
+    """Audit the active UV set, allowing for float noise on a tile boundary."""
+    layer = mesh.uv_layers.active
+    if not layer:
+        return ["missing active UV map"]
+    uv = np.empty((len(mesh.loops), 2), dtype=np.float32)
+    layer.uv.foreach_get("vector", uv.ravel())
+    if not np.isfinite(uv).all():
+        return ["non-finite UVs"]
+    issues = []
+    outside = np.count_nonzero(((uv < -1e-6) | (uv > 1 + 1e-6)).any(axis=1))
+    if outside:
+        issues.append(f"{outside} corners outside 0-1")
+    loops = np.empty((len(mesh.loop_triangles), 3), dtype=np.int32)
+    mesh.loop_triangles.foreach_get("loops", loops.ravel())
+    collapsed = 0
+    for start in range(0, len(loops), 65536):
+        triangles = uv[loops[start:start + 65536]].astype(float)
+        a = triangles[:, 1] - triangles[:, 0]
+        b = triangles[:, 2] - triangles[:, 0]
+        collapsed += np.count_nonzero(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) <= 1e-12)
+    if collapsed:
+        issues.append(f"{collapsed} collapsed UV triangles")
+    return issues
+
+
+def _geometry(objects=None, check_uv=False):
     """Measure evaluated geometry in world meters. Avoid inflated AABBs from rotated local boxes."""
     meshes = _meshes(objects)
     low, high = np.full(3, np.inf), np.full(3, -np.inf)
     tris = skinned = morphs = 0
     missing_uv, missing_material, empty = [], [], []
-    materials, morph_names = set(), []
+    materials, morph_names, uv_issues = set(), [], {}
     for ob, transform in meshes:
         mesh = ob.to_mesh()
         try:
@@ -146,6 +172,10 @@ def _geometry(objects=None):
                 high = np.maximum(high, world.max(axis=0))
             if not mesh.uv_layers:
                 missing_uv.append(ob.name)
+            if check_uv and len(uv_issues) < 20:
+                issues = _uv_issues(mesh)
+                if issues:
+                    uv_issues[ob.name] = issues
             slots = ob.material_slots
             indices = np.empty(len(mesh.polygons), dtype=np.int32)
             mesh.polygons.foreach_get("material_index", indices)
@@ -166,6 +196,8 @@ def _geometry(objects=None):
     return {"meshes": len(meshes), "tris": tris, "materials": len(materials), "skinned": skinned,
             "morphs": morphs, "morph_names": sorted(morph_names)[:60],
             "dimensions_m": (high - low).round(7).tolist() if tris else None,
+            "center_m": ((high + low) / 2).tolist() if tris else None,
+            "uv_issues": uv_issues if check_uv else None,
             "empty_meshes": empty[:20], "missing_uv": missing_uv[:20],
             "missing_material": missing_material[:20]}
 
@@ -186,7 +218,8 @@ def _resources():
 
 
 def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tris=None, require=None,
-        names=None, frame=None, frames=None, position_tol=0.0001, track_vertices=False):
+        names=None, frame=None, frames=None, position_tol=0.0001, track_vertices=False,
+        max_materials=None, center=None, center_tol=None):
     if not bpy.app.background:
         raise RuntimeError("check_export replaces the scene. Run in a separate background Blender")
     if not file:
@@ -206,6 +239,17 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
         raise ValueError("--position-tol must be finite and non-negative")
     if dimensions is not None and (len(dimensions) != 3 or any(not math.isfinite(x) or x < 0 for x in dimensions)):
         raise ValueError("--dimensions must be three non-negative meter values")
+    if max_materials is not None and max_materials < 0:
+        raise ValueError("--max-materials must be non-negative")
+    if center is not None and (len(center) != 3 or not all(math.isfinite(x) for x in center)):
+        raise ValueError("--center needs three finite coordinates in meters")
+    if center_tol is not None:
+        if not math.isfinite(center_tol) or center_tol < 0:
+            raise ValueError("--center-tol must be finite and non-negative")
+        if center is None and not source_objects:
+            raise ValueError("--center-tol needs --center or --source-objects")
+    elif center is not None:
+        center_tol = 0.0001
     requested = set(require or [])
     if requested.difference(REQUIREMENTS):
         raise ValueError(f"unsupported requirement, choose from {REQUIREMENTS}")
@@ -227,6 +271,8 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
             raise ValueError("source has no triangles")
         if dimensions is None:
             dimensions = source["dimensions_m"]
+        if center_tol is not None and center is None:
+            center = source["center_m"]
     # Keep one sample in memory at a time. Never carry Blender references across the reset.
     with tempfile.TemporaryFile() if sample else contextlib.nullcontext() as stream:
         for number in sample:
@@ -240,7 +286,7 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
         if frame is not None:
             scene.frame_set(frame)
         bpy.context.view_layer.update()
-        facts = {**_geometry(), **_resources()}
+        facts = {**_geometry(check_uv="uv01" in requested), **_resources()}
         measured = scene.frame_current
         if sample:
             positions = _compare_positions(stream, sample, position_tol, track_vertices)
@@ -255,6 +301,12 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
         errors.append(f"missing external images: {facts['missing_images']}")
     if max_tris is not None and facts["tris"] > max_tris:
         errors.append(f"{facts['tris']} triangles exceed {max_tris}")
+    if max_materials is not None and facts["materials"] > max_materials:
+        errors.append(f"{facts['materials']} used materials exceed {max_materials}")
+    if center is not None and facts["center_m"] is not None:
+        distance = math.dist(center, facts["center_m"])
+        if distance > center_tol:
+            errors.append(f"bounds center displaced by {distance:g} m, limit {center_tol:g} m")
     if dimensions is not None and facts["dimensions_m"] is not None:
         for axis, target, actual in zip("XYZ", dimensions, facts["dimensions_m"]):
             if not math.isclose(target, actual, rel_tol=tolerance, abs_tol=1e-5):
@@ -266,7 +318,8 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
     absent = sorted(set(names or []) - set(bpy.context.scene.objects.keys()))
     if absent:
         errors.append(f"missing objects: {absent}")
-    checks = {"uv": not facts["missing_uv"], "materials": not facts["missing_material"],
+    checks = {"uv": not facts["missing_uv"], "uv01": not facts["uv_issues"],
+              "materials": not facts["missing_material"],
               "textures": facts["images"], "skin": facts["skinned"], "morphs": facts["morphs"],
               "animation": facts["actions"]}
     for key in sorted(requested):
@@ -283,6 +336,9 @@ if __name__ == "__main__":
     p.add_argument("--dimensions", nargs=3, type=float, help="expected world XYZ size in meters")
     p.add_argument("--tolerance", type=float, default=0.01, help="relative size tolerance (0.01 = 1 percent)")
     p.add_argument("--max-tris", type=int)
+    p.add_argument("--max-materials", type=int, help="maximum number of distinct materials used by faces")
+    p.add_argument("--center", type=float, nargs=3, help="expected world bounds center XYZ in meters")
+    p.add_argument("--center-tol", type=float, help="max center distance from --center or source, in meters")
     p.add_argument("--require", nargs="+", choices=REQUIREMENTS)
     p.add_argument("--names", nargs="+", help="exact required object names after import")
     p.add_argument("--frame", type=int, help="measure static properties on this frame")

@@ -1,4 +1,4 @@
 interface:
-  display_name: "Blender Export"
-  short_description: "Choose export settings for engines, web and AR"
-  default_prompt: "Use $blender-export-pipelines to prepare the requested export and record axes, units, included objects and animation settings."
+  display_name: "Blender Export and Verification"
+  short_description: "Export assets and verify the re-imported delivery"
+  default_prompt: "Use $blender-export-pipelines to export this asset and compare scale, materials and animation after re-import."
