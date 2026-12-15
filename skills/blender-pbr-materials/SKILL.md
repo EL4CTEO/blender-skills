@@ -1,15 +1,17 @@
 ---
 name: blender-pbr-materials
-description: Wire a PBR material from texture maps or a measured preset in Blender. Use for Principled BSDF, metal and roughness values, ORM packing, color spaces, normal conventions, transparency and displacement.
+description: Build and texture Blender PBR materials. Wire Principled BSDF texture maps, ORM, normal, roughness, transparency and displacement with correct color spaces. Add edge wear, grime, rust or dust. Place a decal or sticker, paint with vertex colors or build trim sheets and tileable surfaces.
 license: MIT
 metadata:
   author: blender-agent-skills
   version: "2.0.0"
 ---
 
-# Physically based materials
+# Materials and texturing
 
 Identify what each texture encodes before wiring the shader. Check the target engine, UV layer, normal convention, transparency and whether the surface represents a coating or exposed substrate. Use [material values](references/pbr-values.md) for starting reflectance and roughness estimates.
+
+If the base shader already works, go directly to [surface layers and decals](references/surface-detail.md) or [trim sheets, tiling and painting](references/trims-tiling-painting.md). Rebuilding the base can disconnect an artist's existing setup.
 
 ## Build from maps or a preset
 
@@ -40,6 +42,16 @@ The baker uses `T_Name_BC` for albedo and `T_Name_A` for opacity. A supplied ORM
 - Glass and liquids use Transmission Weight and IOR. Use a closed mesh for volume. Coat Weight and Coat Roughness control a distinct top layer. Sheen is useful on fibers. Subsurface Scale depends on object scale. Blender 5.3 adds dispersion controls for transmission.
 - Height through Displacement uses a source-specific midlevel and scale. `--displacement both` needs adequate tessellation in Cycles. Check that the silhouette changes as intended. A bump-only result changes shading.
 - `--alpha clip` selects Dithered and `--alpha blend` selects Blended for the viewport. Inspect the exported alpha mode and cutoff in the actual target. Dithering alone does not establish a particular engine cutoff.
+
+## Add a finish
+
+Decide where handling, contact or weather changes the finish. Preserve clean areas between worn edges. Check the layer under a moving highlight. For example, on a painted metal case, keep paint dielectric and expose metal only in the chips.
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend painted.blend --tool smart_material -- --objects Housing --wear 0.2 --grime 0.1 --edge-width 0.002 --save worn.blend
+```
+
+Inspect the returned `materials` and `curvature`. If wear spreads across flat faces, try a baked curvature map. Use `decal` for a separate projected label. Check clearance from the side and include the decal in the export or bake it into the surface.
 
 ## Verify the target
 

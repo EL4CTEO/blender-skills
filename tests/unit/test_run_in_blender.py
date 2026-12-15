@@ -137,6 +137,25 @@ class RunnerCliTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "ambiguous tool framing"):
                     run_in_blender.catalog()
 
+    def test_legacy_and_combined_copies_can_coexist(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            here = root / "blender-core" / "scripts" / "run_in_blender.py"
+            here.parent.mkdir(parents=True)
+            here.with_name("skill_aliases.txt").write_text("blender-texturing blender-pbr-materials\n")
+            old, new = (root / skill / "scripts" / "decal.py"
+                        for skill in ("blender-texturing", "blender-pbr-materials"))
+            with mock.patch.object(run_in_blender, "__file__", str(here)):
+                for script in (old, new):
+                    script.parent.mkdir(parents=True)
+                    script.touch()
+                    (script.parents[1] / "SKILL.md").touch()
+                    self.assertEqual(run_in_blender.catalog(), {"decal": script})
+                self.assertEqual(run_in_blender.migrated_script(str(old)), str(new))
+                old.unlink()
+                self.assertEqual(run_in_blender.migrated_script(str(old)), str(new))
+                self.assertEqual(run_in_blender.migrated_script("custom.py"), "custom.py")
+
     def test_named_tool_resolves_to_the_installed_script(self):
         status, rows, run = self.invoke(["--tool", "qa_check", "--", "--help"], '@@JSON@@{"ok":true}\n')
         self.assertEqual(status, 0)

@@ -5,7 +5,7 @@ from run_all import TMP, fresh, skill_module
 
 def _modules():
     return (skill_module("blender-export-pipelines", "export_asset"),
-            skill_module("blender-interchange-qa", "check_export"))
+            skill_module("blender-export-pipelines", "check_export"))
 
 
 def test_reimport_rejects_missing_channels_and_wrong_scale():

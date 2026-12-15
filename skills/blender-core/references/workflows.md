@@ -1,12 +1,3 @@
----
-name: blender-workflow-recipes
-description: Plan complete multi-stage Blender projects such as a game-ready character from an AI generated mesh, a baked prop with LODs, a Roblox accessory, a procedural environment, or a finished product shot. Sequence specialist tools and verify handoffs.
-license: MIT
-metadata:
-  author: blender-agent-skills
-  version: "2.0.0"
----
-
 # Plan multi-stage Blender work
 
 Use this skill when the deliverable crosses several specialties. For one operation go directly to the relevant specialist through `blender-core`. Identify the final file or shot, the target importer or camera, the constraints that can invalidate the result and which source must remain editable. Load one specialist at a time.
@@ -38,7 +29,7 @@ Read `ok`, `pass`, warnings and skipped checks. Resolve failed requirements at t
 
 - Establish dimensions and pivot with `blender-scene-setup`. Block the main silhouette and joinery in `blender-hardsurface-modeling`. Check bevel width and shading under a grazing light.
 - For a mid-poly prop keep intentional bevel geometry. For a detailed high-poly source, freeze the low mesh's UVs, normals and triangulation before `blender-texture-baking`. Check projection misses, seams and tangent convention. Changes to the low mesh can invalidate a bake.
-- Build the intended channels with `blender-pbr-materials`. Add localized wear in `blender-texturing` only where use supports it. Measure texture memory and each LOD at its intended screen size with `blender-game-optimization`.
+- Build the intended channels and localized wear with `blender-pbr-materials`. Measure texture memory and each LOD at its intended screen size with `blender-game-optimization`.
 - Choose the format in `blender-export-pipelines`. Compare the delivered file against the correct LOD. Test dimensions, alpha, material channels and loading behavior in the target viewer when available.
 
 ### Animated character or wearable

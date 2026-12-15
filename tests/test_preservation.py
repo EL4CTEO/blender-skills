@@ -16,7 +16,7 @@ def test_shader_layers_preserve_unselected_users_artist_nodes_and_other_groups()
     from run_all import fresh
     for skill, script, prefix, group, options in (
             ("blender-weather-fx", "surface_weather", "ENV_W_", "ENV_Weather", {"wetness": 0.6}),
-            ("blender-texturing", "smart_material", "TX_", "TX_Layers", {"wear": 0.6}),
+            ("blender-pbr-materials", "smart_material", "TX_", "TX_Layers", {"wear": 0.6}),
             ("blender-stylized-npr", "toon_setup", "NPR_", "NPR_Toon", {"bands": 3})):
         fresh()
         tool = skill_module(skill, script)
@@ -56,7 +56,7 @@ def test_removing_layers_in_order_preserves_mix_socket_and_existing_mask():
     color = next(s for s in mix.outputs if s.identifier == "Result_Color")
     nt.links.new(color, bsdf.inputs["Base Color"])
     obj.data.color_attributes.new("ENV_Weather", "FLOAT_COLOR", "POINT")
-    layers = skill_module("blender-texturing", "smart_material")
+    layers = skill_module("blender-pbr-materials", "smart_material")
     wet = skill_module("blender-weather-fx", "surface_weather")
     _refuses(wet.run, objects=[obj.name], vertex_mask=True)
     layers.run(objects=[obj.name], wear=0.5)
@@ -96,7 +96,7 @@ def test_generators_only_replace_their_own_objects():
         assert report["pivot"] != "LD_Pivot"
         assert len([ob for ob in bpy.data.objects if ob.type == "CAMERA"]) == 1
         assert bpy.context.scene.world != world
-    mood = skill_module("blender-time-of-day", "scene_mood")
+    mood = skill_module("blender-weather-fx", "scene_mood")
     for _ in range(2):
         r = mood.run(time="noon", fog_visibility=50)
         assert bpy.data.objects[r["key"]["light"]].type == "LIGHT"

@@ -1,15 +1,6 @@
----
-name: blender-interchange-qa
-description: Re-import a delivered GLB, FBX, USDZ or other mesh export in a clean Blender process. Compare dimensions, triangles, UVs, materials, skin, morph targets and animated vertex positions with the source or a specification. Diagnose round-trip losses or broken deformation.
-license: MIT
-metadata:
-  author: blender-agent-skills
-  version: "2.0.0"
----
-
 # Verify the delivered file
 
-Run this after exporting geometry or when diagnosing an import complaint. `blender-asset-qa` checks the working mesh. `blender-export-pipelines` writes the file. This check reads the **actual delivery** using Blender's importer. For a character, request the skin, morphs and animation separately. One can survive while the others go missing.
+Use `check_export` to inspect the delivered file independently of the source scene. For a character, request the skin, morphs and animation separately. One can survive while the others go missing.
 
 ## Choose a comparison
 

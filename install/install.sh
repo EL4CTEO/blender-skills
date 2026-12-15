@@ -34,11 +34,27 @@ for agent in "${AGENTS[@]}"; do
   esac
 done
 [[ " ${AGENTS[*]} " == *" all "* ]] && AGENTS=(claude agents opencode gemini copilot cursor)
+aliases="$ROOT/skills/blender-core/scripts/skill_aliases.txt"
+names=()
+for s in "$ROOT"/skills/*/; do
+  if [[ -f "$s/SKILL.md" ]]; then names+=("$(basename "$s")"); fi
+done
+while read -r old current; do
+  [[ "$old" =~ ^blender-[a-z0-9-]+$ && "$current" =~ ^blender-[a-z0-9-]+$ ]] || fail "invalid skill alias"
+  if [[ $UNINSTALL -eq 1 ]]; then names+=("$old"); fi
+done < "$aliases"
 if [[ -n "$ONLY" ]]; then
   IFS=, read -r -a selected <<< "$ONLY"
   [[ -n "${selected[*]:-}" ]] || fail "--skills needs at least one skill name"
+  ONLY=""
   for name in "${selected[@]}"; do
-    [[ "$name" != */* && -f "$ROOT/skills/$name/SKILL.md" ]] || fail "unknown skill '$name'"
+    if [[ $UNINSTALL -eq 0 ]]; then
+      while read -r old current; do
+        if [[ "$name" == "$old" ]]; then name="$current"; break; fi
+      done < "$aliases"
+    fi
+    [[ "$name" =~ ^blender-[a-z0-9-]+$ && " ${names[*]} " == *" $name "* ]] || fail "unknown skill '$name'"
+    ONLY="${ONLY:+$ONLY,}$name"
   done
 fi
 
@@ -61,10 +77,16 @@ for a in "${AGENTS[@]}"; do
   [[ "$SEEN" != *" $a "* ]] || continue
   SEEN="$SEEN$a "
   dst="$(target "$a")"; n=0
-  if [ $UNINSTALL -eq 0 ]; then mkdir -p -- "$dst"; fi
-  for s in "$ROOT"/skills/*/; do
-    name="$(basename "$s")"
-    [ -f "$s/SKILL.md" ] || continue
+  if [ $UNINSTALL -eq 0 ]; then
+    mkdir -p -- "$dst"
+    while read -r old current; do
+      if [[ -f "$dst/$old/SKILL.md" && ( -z "$ONLY" || ",$ONLY," == *",$current,"* ) ]]; then
+        echo "$old is now in $current. Review the old copy before using --uninstall --skills $old." >&2
+      fi
+    done < "$aliases"
+  fi
+  for name in "${names[@]}"; do
+    s="$ROOT/skills/$name"
     [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]] && continue
     if [ $UNINSTALL -eq 1 ] && [[ ! -e "$dst/$name" && ! -L "$dst/$name" ]]; then continue; fi
     rm -rf -- "${dst:?}/$name"

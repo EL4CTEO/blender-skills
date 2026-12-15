@@ -28,7 +28,7 @@ Read `ok`, `pass`, `errors`, `warnings`, `skipped` and the per-object counts. `o
 | `print` | Closed, consistent shells with no open boundaries, wire edges or degenerate faces. Separately check wall thickness, clearances and slicer output. |
 | `roblox` | Per-mesh budget, closed topology, one in-range UV set, no n-gons and influence limits. Check avatar or accessory rules separately. |
 
-Inspect the returned `sheet` and individual `views`. Use `random` for part boundaries, `wire` for topology, `solid` for silhouette and `material` for image placement. Workbench material previews do not evaluate the full shader. Compare the final lighting in a real render when appearance matters. Use a live viewport if available.
+Use exact mesh names in the active view layer for `qa_check`. Pass a PNG path to `review_shots`. Inspect the returned `sheet` and individual `views`. Use `random` for part boundaries, `wire` for topology, `solid` for silhouette and `material` for image placement. Wire previews limit thickness at acute corners and under parent scaling. For thin parts with uneven scale, inspect a close-up. Workbench previews do not evaluate the full shader. Check the final lighting in a real render.
 
 ## Prioritize defects
 
@@ -51,4 +51,4 @@ Geometry checks use evaluated meshes unless `--no-modifiers` is set. UV, materia
 
 `--eps` controls near-coplanar distance and `--tol` controls attachment tolerance in scene units. Match the physical scale of the asset. Above `--max-tris` (300,000 by default) overlap and detachment checks are skipped. Inspect individual parts and neighboring interfaces, or deliberately raise the threshold with sufficient memory. Avoid claiming full coverage from a partial check.
 
-Report concrete defects by object, measured size or triangle count, supported exceptions and residual uncertainty. If repair was requested, rerun on the **saved** result. For exported files use `blender-interchange-qa` as well.
+Report concrete defects by object, measured size or triangle count, supported exceptions and residual uncertainty. If repair was requested, rerun on the **saved** result. For exported files use `blender-export-pipelines` as well.

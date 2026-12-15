@@ -1,12 +1,3 @@
----
-name: blender-texturing
-description: Add wear, grime, dust, rust or roughness variation to Blender materials. Place a decal or sticker, build trim sheets and tileable surfaces, blend with vertex colors or prepare a painted finish for baking.
-license: MIT
-metadata:
-  author: blender-agent-skills
-  version: "2.0.0"
----
-
 # Surface detail and decals
 
 Start from an established base material. Decide where the object is touched, exposed to weather, assembled or repeatedly cleaned. Choose a few places where surface history changes with use. Preserve quiet areas that make the changes readable.
@@ -47,6 +38,6 @@ python skills/blender-core/scripts/run_in_blender.py --blend wall.blend --tool d
 
 ## Prepare a transferable finish
 
-Inspect the result in neutral lighting and a close reflection. For a game export use `blender-texture-baking` to flatten procedural channels and `blender-pbr-materials` to wire the new maps. Separate mesh decals need their own export selection or projection into the texture. Verify the target's alpha handling and draw calls.
+Inspect the result in neutral lighting and a close reflection. For a game export use `blender-texture-baking` to flatten procedural channels and `build_pbr_material` to wire the new maps. Separate mesh decals need their own export selection or projection into the texture. Verify the target's alpha handling and draw calls.
 
-Load [trim sheets, tiling and painting](references/trims-tiling-painting.md) for UV strips, vertex-color blends, paint brushes or direct pixel edits.
+Load [trim sheets, tiling and painting](trims-tiling-painting.md) for UV strips, vertex-color blends, paint brushes or direct pixel edits.

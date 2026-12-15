@@ -77,8 +77,20 @@ def check_catalog(skills, errs):
     docs = {name: (ROOT / name).read_text("utf-8") for name in
             ("README.md", "AGENTS.md", "skills/blender-core/SKILL.md")}
     tools = {}
+    names = {skill.name for skill in skills}
+    aliases = set()
+    for row in (ROOT / "skills/blender-core/scripts/skill_aliases.txt").read_text("utf-8").splitlines():
+        match = re.fullmatch(r"(blender-[a-z0-9-]+) (blender-[a-z0-9-]+)", row)
+        if not match or match[1] in names or match[1] in aliases or match[2] not in names:
+            errs.append(f"invalid or duplicate skill alias: {row}")
+        else:
+            aliases.add(match[1])
+    if "AGENTS.md#skills" not in docs["README.md"]:
+        errs.append("README.md: link the skill catalog in AGENTS.md#skills")
     for d in skills:
         for doc, content in docs.items():
+            if doc == "README.md":
+                continue  # The README links to the maintained catalog.
             if f"`{d.name}`" not in content and f"name: {d.name}\n" not in content:
                 errs.append(f"{doc}: missing skill {d.name}")
         for script in (d / "scripts").glob("*.py"):

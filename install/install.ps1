@@ -22,9 +22,21 @@ foreach ($a in $Agent) {
 }
 if ($Agent -contains "all") { $Agent = @("claude", "agents", "opencode", "gemini", "copilot", "cursor") }
 $Skills = @($Skills -split "," | ForEach-Object { $_.Trim() })
+$aliasesByName = @{}
+foreach ($line in Get-Content -LiteralPath (Join-Path $Root "skills/blender-core/scripts/skill_aliases.txt")) {
+    if ($line -notmatch '^(blender-[a-z0-9-]+) (blender-[a-z0-9-]+)$') { throw "Invalid skill alias" }
+    $aliasesByName[$Matches[1]] = $Matches[2]
+}
 $selected = @(Get-ChildItem -Directory -LiteralPath (Join-Path $Root "skills") | Where-Object {
     Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md") -PathType Leaf
 })
+if ($Uninstall) {
+    foreach ($oldName in $aliasesByName.Keys) {
+        $selected += [pscustomobject]@{Name = $oldName}
+    }
+} else {
+    $Skills = @($Skills | ForEach-Object { if ($aliasesByName.ContainsKey($_)) { $aliasesByName[$_] } else { $_ } })
+}
 foreach ($name in $Skills) {
     if ($selected.Name -notcontains $name) { throw "unknown skill '$name'" }
 }
@@ -52,6 +64,12 @@ foreach ($a in $Agent) {
     if ($seen.ContainsKey($dst)) { continue }
     $seen[$dst] = $true
     if (-not $Uninstall) { New-Item -ItemType Directory -Force -Path $dst | Out-Null }
+    foreach ($oldName in $aliasesByName.Keys) {
+        if (-not $Uninstall -and $selected.Name -contains $aliasesByName[$oldName] -and
+            (Test-Path -LiteralPath (Join-Path $dst "$oldName/SKILL.md"))) {
+            Write-Warning "$oldName is now in $($aliasesByName[$oldName]). Review the old copy before using -Uninstall -Skills $oldName."
+        }
+    }
     $n = 0
     foreach ($s in $selected) {
         $target = Join-Path $dst $s.Name

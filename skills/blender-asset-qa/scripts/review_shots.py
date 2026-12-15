@@ -41,14 +41,25 @@ def _has_image_textures(obs):
 
 
 def run(objects=None, out="", views=None, mode="solid", res=512, **_):
-    bx.object_mode()
-    obs = bx.objects(objects, types=("MESH", "CURVE", "FONT", "SURFACE", "CURVES", "VOLUME"))
+    bpy.context.view_layer.update()  # Freshly linked objects may not yet be in the layer.
+    types = ("MESH", "CURVE", "FONT", "SURFACE", "CURVES", "VOLUME")
+    obs = bx.objects(objects, types=types)
     if not obs:
         raise ValueError("nothing to render")
+    invalid = [ob.name for ob in obs if ob.type not in types or ob.name not in bpy.context.view_layer.objects]
+    if invalid:
+        raise ValueError(f"expected geometry in the active view layer: {invalid}")
+    if mode == "wire" and not any(ob.type == "MESH" for ob in obs):
+        raise ValueError("wire review needs a mesh")
+    if not isinstance(res, int) or res < 4:
+        raise ValueError("--res needs an integer of at least 4 pixels")
     views = views or ["front", "right", "top", "three_quarter"]
     sc = bpy.context.scene
     out = os.path.abspath(bpy.path.abspath(out)) if out else os.path.join(
         os.path.dirname(bpy.data.filepath) or tempfile.gettempdir(), "review_sheet.png")
+    if not out.lower().endswith(".png"):
+        raise ValueError("--out needs a .png filename")
+    bx.object_mode()
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 
     # snapshot settings we touch, restore after
@@ -90,7 +101,10 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
                 w = o.copy()
                 w.data = o.data
                 wire = w.modifiers.new("QA_Wire", "WIREFRAME")
-                wire.thickness = wire_t
+                # The modifier runs in local space. Bound the world-space thickness
+                # even with unapplied scale, transformed parents or shear.
+                stretch = np.linalg.norm(np.asarray(o.matrix_world.to_3x3()), ord=2)
+                wire.thickness = wire_t / max(float(stretch), 1e-8)
                 wire.use_even_offset = False  # Avoid long spikes at acute face corners.
                 w.color = (0, 0, 0, 1)
                 sc.collection.objects.link(w)
@@ -123,10 +137,12 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
         imgs = []
         for p in paths:
             im = bpy.data.images.load(p, check_existing=False)
-            a = np.empty(res * res * 4, dtype=np.float32)
-            im.pixels.foreach_get(a)
-            imgs.append(a.reshape(res, res, 4))
-            bpy.data.images.remove(im)
+            try:
+                a = np.empty(res * res * 4, dtype=np.float32)
+                im.pixels.foreach_get(a)
+                imgs.append(a.reshape(res, res, 4))
+            finally:
+                bpy.data.images.remove(im)
         n = len(imgs)
         cols = n if n <= 3 else 2 if n == 4 else 3  # 1-3 views in one row: no empty cells
         rows = math.ceil(n / cols)
@@ -136,11 +152,13 @@ def run(objects=None, out="", views=None, mode="solid", res=512, **_):
             rr, cc = rows - 1 - i // cols, i % cols  # pixel rows are bottom-up
             sheet[rr * res:(rr + 1) * res, cc * res:(cc + 1) * res] = a
         im = bpy.data.images.new("QA_Sheet", cols * res, rows * res, alpha=True)
-        im.pixels.foreach_set(sheet.ravel())
-        im.filepath_raw = out
-        im.file_format = "PNG"
-        im.save()
-        bpy.data.images.remove(im)
+        try:
+            im.pixels.foreach_set(sheet.ravel())
+            im.filepath_raw = out
+            im.file_format = "PNG"
+            im.save()
+        finally:
+            bpy.data.images.remove(im)
     finally:
         for o in temp:
             data = o.data if o.type == "CAMERA" else None

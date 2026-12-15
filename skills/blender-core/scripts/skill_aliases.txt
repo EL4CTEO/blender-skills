@@ -1,0 +1,4 @@
+blender-workflow-recipes blender-core
+blender-interchange-qa blender-export-pipelines
+blender-texturing blender-pbr-materials
+blender-time-of-day blender-weather-fx

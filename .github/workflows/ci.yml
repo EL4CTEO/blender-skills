@@ -35,6 +35,10 @@ jobs:
           ./install/install.sh --project "$project" --agent codex --uninstall
           test ! -L "$project/.agents/skills/blender-core"
           test -f skills/blender-core/SKILL.md
+          ./install/install.sh --project "$project" --agent codex --skills blender-texturing,blender-workflow-recipes
+          test -f "$project/.agents/skills/blender-pbr-materials/scripts/decal.py"
+          test -f "$project/.agents/skills/blender-core/references/workflows.md"
+          ./install/install.sh --project "$project" --agent codex --uninstall
 
   windows-installers:
     runs-on: windows-latest
@@ -56,6 +60,10 @@ jobs:
           .\install\install.ps1 -Project $project -Agent codex -Skills blender-core -Uninstall
           if (Test-Path -LiteralPath $target) { throw 'Uninstall failed' }
           if (!(Test-Path -LiteralPath 'skills/blender-core/SKILL.md')) { throw 'Source went missing' }
+          .\install\install.ps1 -Project $project -Agent codex -Skills 'blender-interchange-qa,blender-time-of-day'
+          foreach ($script in 'blender-export-pipelines/scripts/check_export.py','blender-weather-fx/scripts/scene_mood.py') {
+            if (!(Test-Path -LiteralPath (Join-Path $project ".agents/skills/$script"))) { throw "Missing $script" }
+          }
 
   blender-tests:
     runs-on: ubuntu-latest

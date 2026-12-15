@@ -74,7 +74,7 @@ def test_snow_geometry_and_vertex_mask():
 
 def test_lightning_keys_strokes_and_bolt():
     fx.street()
-    sm = skill_module("blender-time-of-day", "scene_mood")
+    sm = skill_module("blender-weather-fx", "scene_mood")
     sm.run(time="night")
     lt = skill_module("blender-weather-fx", "lightning")
     r = lt.run(frames=[20], strokes=3, seed=1)

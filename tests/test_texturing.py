@@ -38,7 +38,7 @@ def test_smart_material_curvature_and_roundtrip():
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])  # linked input must survive
     bsdf.inputs["Roughness"].default_value = 0.37
     before = sorted((lk.from_node.name, lk.to_socket.identifier) for lk in nt.links)
-    sm = skill_module("blender-texturing", "smart_material")
+    sm = skill_module("blender-pbr-materials", "smart_material")
     r = sm.run(objects=["Block"], wear=0.6, grime=0.5, dust=0.4, rust=0.2)
     assert r["ok"] and "M_Paint" in r["materials"] and "note" not in r, r
     co = np.array([v.co for v in ob.data.vertices])
@@ -66,7 +66,7 @@ def test_smart_material_bakes_to_texture():
     ob, mat, _ = _stepped_block()
     fx.unwrap(ob)
     bake = skill_module("blender-texture-baking", "bake_maps")
-    sm = skill_module("blender-texturing", "smart_material")
+    sm = skill_module("blender-pbr-materials", "smart_material")
 
     def bake_bc(tag):
         r = bake.run(low="Block", maps=["basecolor"], res=64, samples=1, out=str(TMP / tag), name=tag, device="CPU")
@@ -83,7 +83,7 @@ def test_smart_material_bakes_to_texture():
 
 def test_decal_conforms_without_zfighting():
     s = fx.uv_sphere("Ball", radius=1, segs=48, rings=24, location=(0, 0, 1))
-    dc = skill_module("blender-texturing", "decal")
+    dc = skill_module("blender-pbr-materials", "decal")
     r = dc.run(target="Ball", at=(0.2, -1.5, 1.3), color=(0.8, 0.1, 0.1), size=0.6, rotation=15)
     assert r["ok"] and "warning" not in r, r
     assert r["gap_min_m"] >= 0.0012 and r["gap_max_m"] <= 0.0025, r
@@ -100,7 +100,7 @@ def test_smart_material_mix_node_drives_base_color():
     mix.data_type = "RGBA"
     out = next(s for s in mix.outputs if s.identifier == "Result_Color")
     nt.links.new(out, bsdf.inputs["Base Color"])
-    sm = skill_module("blender-texturing", "smart_material")
+    sm = skill_module("blender-pbr-materials", "smart_material")
     assert sm.run(objects=["Block"], wear=0.5)["ok"]
     gn = bsdf.inputs["Base Color"].links[0].from_node
     assert gn.name.startswith("TX_") and gn.inputs["Base Color"].links[0].from_socket.identifier == "Result_Color"

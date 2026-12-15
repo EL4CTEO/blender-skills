@@ -1,6 +1,6 @@
 ---
 name: blender-core
-description: Run bpy in Blender 5.2 LTS or 5.3 through live MCP or a headless CLI. Inspect a .blend, find installed tools, resolve context and API errors, or route a Blender task to a specialist.
+description: Run bpy in Blender 5.2 LTS or 5.3 via MCP or headless CLI. Inspect a .blend, find tools, resolve API errors or plan a complete project from blockout or generated mesh to a game-ready character, baked prop with LODs, or finished shot.
 license: MIT
 metadata:
   author: blender-agent-skills
@@ -26,14 +26,15 @@ python skills/blender-core/scripts/run_in_blender.py --tool qa_check -- --help
 
 ## Route by deliverable
 
+For a complete prop, character or shot, use the [workflow recipes](references/workflows.md) to choose stages and verify each handoff. For a single operation use the table.
+
 | Work | Skill | Entry points |
 |---|---|---|
 | Scene units, paths, libraries | `blender-scene-setup` | `scene_audit` |
 | Mechanical forms, shading | `blender-hardsurface-modeling` | `apply_stack` |
 | Organic detail | `blender-sculpting` | `sculpt_ops` |
 | Topology and UVs | `blender-retopology-uv` | `auto_retopo`, `uv_pack`, `texel_density` |
-| Principled texture sets | `blender-pbr-materials` | `build_pbr_material` |
-| Wear, painting, stickers | `blender-texturing` | `smart_material`, `decal` |
+| PBR, paint, wear and decals | `blender-pbr-materials` | `build_pbr_material`, `smart_material`, `decal` |
 | Transfer detail to maps | `blender-texture-baking` | `bake_maps` |
 | Procedural node trees | `blender-geometry-nodes` | `gn_builder` |
 | PLY/SPZ captures | `blender-gaussian-splats` | `splat` |
@@ -43,8 +44,7 @@ python skills/blender-core/scripts/run_in_blender.py --tool qa_check -- --help
 | Garments and penetration | `blender-clothing` | `garment` |
 | Curves, fur, cards | `blender-hair-grooming` | `groom` |
 | Budgets and LODs | `blender-game-optimization` | `mesh_stats`, `make_lods` |
-| Engine formats | `blender-export-pipelines` | `export_asset` |
-| Re-import and compare | `blender-interchange-qa` | `check_export` |
+| Export and re-import checks | `blender-export-pipelines` | `export_asset`, `check_export` |
 | Sampling, color and files | `blender-rendering` | `render_batch` |
 | Camera crop and motion | `blender-camera-framing` | `camera_frame` |
 | Studio light, HDRI, orbit | `blender-lighting-lookdev` | `turntable` |
@@ -52,13 +52,11 @@ python skills/blender-core/scripts/run_in_blender.py --tool qa_check -- --help
 | Cel shading and outlines | `blender-stylized-npr` | `toon_setup` |
 | Terrain and modular kits | `blender-environment-kits` | `terrain`, `scatter`, `kit_check` |
 | Sequencing and tracking | `blender-video-editing` | `vse_edit`, `track_camera` (live only) |
-| Sun, night and fog | `blender-time-of-day` | `scene_mood` |
-| Precipitation and wetness | `blender-weather-fx` | `precipitation`, `surface_weather`, `lightning` |
+| Sun, fog and weather | `blender-weather-fx` | `scene_mood`, `precipitation`, `surface_weather`, `lightning` |
 | Physics and caches | `blender-simulation` | `sim_setup` |
 | Operators and panels | `blender-addon-development` | `check_addon`, extension template |
 | Folders and conversion | `blender-pipeline-automation` | `batch_process` |
 | Mesh checks and images | `blender-asset-qa` | `qa_check`, `review_shots` |
-| Multi-stage jobs | `blender-workflow-recipes` | stage selection and handoffs |
 
 ## Run and check each handoff
 

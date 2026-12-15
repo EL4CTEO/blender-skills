@@ -6,7 +6,7 @@
     {
       "name": "blender-agent-skills",
       "source": "./",
-      "description": "32 Blender skills and 45 headless tools for creating, animating, rendering and verifying assets"
+      "description": "28 Blender skills and 45 headless tools for creating, animating, rendering and verifying assets"
     }
   ]
 }

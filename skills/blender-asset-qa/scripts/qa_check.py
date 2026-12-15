@@ -178,11 +178,17 @@ def _uv_stats(ob, bm_local):
 
 def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, max_tris=300000,
         uv=True, **_):
-    bx.object_mode()
     sev = PROFILES[profile]
-    obs = [o for o in bx.objects(objects) if o.type == "MESH"]
+    bpy.context.view_layer.update()
+    obs = bx.objects(objects)
     if not obs:
         raise ValueError("no mesh objects to check")
+    invalid = [ob.name for ob in obs if ob.type != "MESH" or ob.name not in bpy.context.view_layer.objects]
+    if invalid:
+        raise ValueError(f"expected meshes in the active view layer: {invalid}")
+    if any(not math.isfinite(value) or value < 0 for value in (tol, eps)):
+        raise ValueError("--eps and --tol must be finite non-negative distances in scene units")
+    bx.object_mode()
     errors, warnings, per = [], [], {}
 
     def flag(key, msg):
@@ -430,8 +436,8 @@ def _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed=(
 if __name__ == "__main__":
     p = bx.add_common(bx.parser(__doc__), save=False)
     p.add_argument("--profile", default="game", choices=list(PROFILES))
-    p.add_argument("--eps", type=float, default=0.001, help="z-fight plane distance (m)")
-    p.add_argument("--tol", type=float, default=0.002, help="contact tolerance for detached parts (m)")
+    p.add_argument("--eps", type=float, default=0.001, help="z-fight plane distance in scene units")
+    p.add_argument("--tol", type=float, default=0.002, help="contact tolerance in scene units")
     p.add_argument("--no-modifiers", action="store_true")
     p.add_argument("--max-tris", type=int, default=300000)
     p.add_argument("--no-uv", dest="uv", action="store_false")
