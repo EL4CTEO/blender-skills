@@ -11,9 +11,20 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/EL4CTEO/blender-skills" alt="MIT"></a>
 </p>
 
-Give your coding agent **28 Blender skills** and **45 headless tools** to build scenes, animate, render and verify exports. Works with Blender 5.2 LTS and 5.3.
+Give your coding agent **28 Blender skills** and **45 headless tools** to build scenes, animate, render and verify exports in **Blender 5.2 LTS and 5.3**.
+
+Each skill teaches the agent how to approach a Blender task, which tools to run and how to check the result. Work on a saved `.blend` in the background or connect a live Blender session to include unsaved edits.
 
 [Compare renders](https://el4cteo.github.io/blender-skills/comparison/) · [Browse skills](AGENTS.md#skills) · [Installation guide](docs/install.md) · [Changelog](CHANGELOG.md)
+
+## What can I ask for?
+
+| Start with | Ask your agent | Review |
+|---|---|---|
+| An empty scene | “Make a lighthouse at blue hour. Let me change the forest density and seed.” | An editable Geometry Nodes setup and a lit preview |
+| A moving product | “Leave room on the right for a headline. Check all 48 frames.” | A new camera, a saved copy and the frames closest to each edge |
+| A high-poly prop | “Preserve the silhouette with at most 5,000 triangles. Export a GLB and open it again.” | The game asset, its imported triangle count, UVs and dimensions |
+| A character rig | “Find the first frame where the exported elbow stops matching the source.” | A comparison of the evaluated meshes over the animation |
 
 ## Install
 
@@ -31,15 +42,39 @@ codex plugin marketplace add EL4CTEO/blender-skills
 codex plugin add blender-agent-skills@blender-agent-skills
 ```
 
-**Other agents** · [npm, OpenCode, Gemini CLI, Copilot, Cursor, Hermes and manual installs](docs/install.md)
+**npm** · Install selected skills in the current project with Node.js 18+.
 
-Start a new session. For saved files, you need Blender and Python 3.9+. A live Blender bridge is optional.
+```bash
+npx @el4cteo/blender-skills --project . --agent cursor --skills blender-core,blender-asset-qa
+```
 
-## Try it
+See the [installation guide](docs/install.md) for OpenCode, Gemini CLI, Copilot, Cursor, [Hermes Agent](docs/install.md#hermes-agent), manual installs and updates. The npm release can lag behind this checkout.
 
-> Frame the animated headphones for a product ad. Leave the right third clear for a headline. Check every frame and save a copy with the new camera.
+Choose one method and start a new session. The background runner needs Python 3.9+ and Blender. Native Gaussian splats require Blender 5.3.
 
-Start with [Blender Core](skills/blender-core/SKILL.md). Use [camera framing](skills/blender-camera-framing/SKILL.md) to find the tightest frame at each edge, then [render](skills/blender-rendering/SKILL.md) those frames for review.
+## Try a sample scene
+
+These are the original inputs. Download a scene, open your agent in the same folder and try the prompt below it.
+
+| [Download headphones.blend](https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/examples/studio/headphones.blend) | [Download game.blend](https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/examples/studio/game.blend) |
+|---|---|
+| ![Animated ivory and navy headphones](examples/studio/headphones.webp) | ![A teal radio with a brass grille and tuning dial](examples/studio/game.webp) |
+| Frame the animated headphones with a new 65 mm camera. Leave the right third clear for a headline. Check all 48 frames and save a copy. | Reduce the radio from 37,032 to at most 5,000 triangles. Keep the handle, knobs and grille. Reimport the GLB and report its size and material count. |
+
+Both scenes were built in Blender 5.3.1. You can [rebuild them from source](examples/studio/fixtures.py) or open the [camera framing](skills/blender-camera-framing/SKILL.md) and [game optimization](skills/blender-game-optimization/SKILL.md) guides.
+
+<details>
+<summary>Run the headphone framing example from a checkout</summary>
+
+From the repository root, create a camera named `Campaign` and save a separate file.
+
+```bash
+python skills/blender-core/scripts/run_in_blender.py --blend examples/studio/headphones.blend --tool camera_frame --require-pass -- --collection Product --vertices --frames 1-48 --safe 0.055 0.085 0.625 0.915 --min-fill 0.9 --create Campaign --lens 65 --azimuth 24 --elevation 12 --activate --save campaign.blend
+```
+
+Open `campaign.blend` and scrub the shot. The safe area ends at 62.5% of the frame width, leaving at least 37.5% clear on the right. Check `pass`, `bounds` and `fill` in the JSON output.
+
+</details>
 
 ## With vs without skills
 
@@ -82,7 +117,7 @@ Start with [Blender Core](skills/blender-core/SKILL.md). Use [camera framing](sk
 
 ## Run a first check
 
-Run these commands from the repository root. For a project installation, replace `skills/` with `.agents/skills/` or `.claude/skills/`. Set `BLENDER_EXE` to select a specific Blender binary.
+Start with [Blender Core](skills/blender-core/SKILL.md). Run these commands from the repository root. For a project installation, replace `skills/` with `.agents/skills/` or `.claude/skills/`. Set `BLENDER_EXE` to select a specific Blender binary.
 
 ```bash
 python skills/blender-core/scripts/run_in_blender.py --list
@@ -111,7 +146,7 @@ Suppose `character.blend` contains a mesh called `Body` and the matching GLB has
 python skills/blender-core/scripts/run_in_blender.py --blend character.blend --tool check_export --require-pass -- --file //character.glb --source-objects Body --require skin animation --frames 1-25 --track-vertices --position-tol 0.0001
 ```
 
-In a test scene, swapping joint assignments passed a rest-pose check. Sampling the motion caught the error on **23 of 25 frames**. Read `positions.worst_frame` and `positions.max_error_m` to decide which pose to inspect. For coincident source vertices, see [export verification](skills/blender-export-pipelines/SKILL.md).
+In a test scene, swapping joint assignments passed a rest-pose check. Sampling the motion caught the error on **23 of 25 frames**. Read `positions.worst_frame` and `positions.max_error_m` to decide which pose to inspect. For coincident source vertices, see [how the two comparison modes differ](skills/blender-export-pipelines/references/verify-delivery.md#compare-motion).
 
 ## Development
 
