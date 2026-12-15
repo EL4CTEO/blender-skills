@@ -27,6 +27,61 @@ def test_render_stills_cycles_eevee_workbench():
     assert r["ok"] and os.path.getsize(r["files"][0]) > 0
 
 
+def test_detail_region_preserves_full_frame_scale_and_existing_border():
+    import struct
+
+    fx.cube("Block")
+    cam = _camera()
+    rb = skill_module("blender-rendering", "render_batch")
+    r = bpy.context.scene.render
+    r.use_border, r.use_crop_to_border = True, False
+    r.border_min_x, r.border_max_x = .75, .875
+    r.border_min_y, r.border_max_y = .25, .75
+
+    def settings():
+        return (r.use_border, r.use_crop_to_border, r.border_min_x, r.border_max_x,
+                r.border_min_y, r.border_max_y, r.resolution_percentage, r.resolution_x,
+                r.resolution_y, bpy.context.scene.camera, cam.data.lens, cam.matrix_world.copy())
+
+    bpy.context.view_layer.update()
+    initial = settings()
+    path = TMP / "detail.png"
+    original_images = set(bpy.data.images)
+    result = rb.run(engine="CYCLES", res=(128, 96), percent=50, device="CPU", samples=2,
+                    region=(0, .25, .5, 1), frames="3", out=str(path))
+    assert result["full_res"] == [64, 48] and result["res"] == [32, 36], result
+    assert struct.unpack(">II", path.read_bytes()[16:24]) == (32, 36)
+    assert result["region"] == [0, .25, .5, 1], result
+    assert settings() == initial, (settings(), initial)
+    assert not [img for img in bpy.data.images if img not in original_images and img.source == "FILE"]
+
+
+def test_invalid_or_failed_region_restores_settings():
+    from unittest import mock
+
+    _camera()
+    rb = skill_module("blender-rendering", "render_batch")
+    r = bpy.context.scene.render
+    before = (r.use_border, r.use_crop_to_border, r.border_max_x, r.border_min_y, r.engine)
+    for region, fmt in [((0, 0, 0, 1), "PNG"), ((0, 1, 1, 0), "PNG"), ((0, 0, .001, 1), "PNG"),
+                        ((0, 0, 1.1, 1), "PNG"), ((0, 0, 1, 1), "MP4"), ((0, 0, 1, 1), "EXR_MULTI"),
+                        ((0, 0, float("nan"), 1), "JPEG")]:
+        try:
+            rb.run(res=(64, 48), region=region, format=fmt, out=str(TMP / "bad_region"))
+        except ValueError as exc:
+            assert "region" in str(exc), exc
+        else:
+            raise AssertionError((region, fmt))
+    with mock.patch.object(rb, "_render", side_effect=RuntimeError("cancelled")):
+        try:
+            rb.run(res=(64, 48), region=(0, .25, .5, 1), out=str(TMP / "cancelled.png"))
+        except RuntimeError as exc:
+            assert "cancelled" in str(exc)
+        else:
+            raise AssertionError("a cancelled crop should fail")
+    assert before == (r.use_border, r.use_crop_to_border, r.border_max_x, r.border_min_y, r.engine)
+
+
 def test_lookdev_turntable_and_studio():
     requires_gpu()
     fx.uv_sphere("Hero", radius=0.5, location=(0, 0, 0.5))

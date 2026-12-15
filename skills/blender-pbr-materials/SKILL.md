@@ -45,6 +45,8 @@ The baker uses `T_Name_BC` for albedo and `T_Name_A` for opacity. A supplied ORM
 
 ## Add a finish
 
+For a repeated grain, start with a physical feature size. If a 100 mm patch spans 500 pixels, a 0.4 mm grain is only two pixels wide. Finer bumps can turn into noise or disappear under denoising. Use object coordinates with consistent scale across adjacent pieces. Separate broad roughness variation from fine relief and keep high contrast out of the color channel unless it is visible in the real finish. Compare a smooth patch with the textured one under the same grazing light.
+
 Decide where handling, contact or weather changes the finish. Preserve clean areas between worn edges. Check the layer under a moving highlight. For example, on a painted metal case, keep paint dielectric and expose metal only in the chips.
 
 ```bash
@@ -55,6 +57,6 @@ Inspect the returned `materials` and `curvature`. If wear spreads across flat fa
 
 ## Verify the target
 
-Inspect under neutral light and a grazing highlight. Rotate the light across an embossed detail to catch an inverted normal channel. Match the bake's triangulation and tangent basis. Test transparency over light and dark backgrounds.
+Inspect under neutral light and a grazing highlight. Rotate the light across an embossed detail to catch an inverted normal channel. Check the rendered result at actual size for sparkles, stretched grain at seams and lost lettering. Match the bake's triangulation and tangent basis. Test transparency over light and dark backgrounds.
 
 For glTF use the expected metallic-roughness channels. Unity pipelines often expect smoothness in alpha. Roblox SurfaceAppearance uses separate maps. Check `blender-export-pipelines` for the selected importer. Procedural math and a shader-side green flip may require baking to portable image data. Reopen the result and check textures on the mesh, including seams and mip levels.
