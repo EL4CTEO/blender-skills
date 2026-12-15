@@ -41,6 +41,8 @@ def test_env_report():
     r = skill_module("blender-core", "env_report").run()
     assert r["ok"] and r["blender"].startswith(("5.", "6."))
     assert "CYCLES" in r["engines"] and "BLENDER_EEVEE" in r["engines"]
+    # pixel_aspect [1.0, 1.15]: pixel_aspect_y=1.15 set on render settings,
+    # pixel_aspect_x defaults to 1.0 (independent default)
     assert r["render"] == {"resolution": [1081, 1920], "percentage": 50, "effective_px": [540, 960],
                            "pixel_aspect": [1.0, 1.15], "border": False, "crop": False}, r
 

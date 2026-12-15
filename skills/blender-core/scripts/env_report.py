@@ -26,7 +26,13 @@ def _gpu():
 
 
 def run(limit=0, match="*"):
-    """Keep the default payload small. Opt into a bounded object inventory for exact names."""
+    """Keep the default payload small. Opt into a bounded object inventory for exact names.
+
+    Notes:
+    - pixel_aspect_x defaults to 1.0 if only pixel_aspect_y is set on render settings
+    - pixel_aspect_y can be set independently; pixel_aspect_x is independent
+    - effective_px calculates [resolution_x * percentage // 100, resolution_y * percentage // 100]
+    """
     if limit < 0:
         raise ValueError("--limit must be non-negative")
     sc = bpy.context.scene
