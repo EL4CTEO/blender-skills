@@ -13,6 +13,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = [
+    ("check camera framing and product coverage while reserving copy space", "blender-camera-framing"),
     ("rig my character with rigify and fix the weight painting", "blender-character-rigging"),
     ("bake a normal map from the high poly sculpt onto the low poly", "blender-texture-baking"),
     ("export this skeletal mesh to unreal engine", "blender-export-pipelines"),
