@@ -1,0 +1,720 @@
+{
+  "model": "claude-sonnet-5-5",
+  "effort": "high",
+  "blender": "5.3.1",
+  "packCommit": "0ccf5df775b912a7902666ae3ee232e849bf45dc",
+  "packTree": "1753f44222cbf49473e32a46ee2fb3c37af80f31",
+  "budgetMinutes": 30,
+  "runs": [
+    {
+      "id": "camera-1-plain",
+      "task": "camera",
+      "condition": "plain",
+      "timedOut": false,
+      "durationMs": 836322,
+      "calls": 40,
+      "turns": 41,
+      "callsByType": {
+        "Write": 1,
+        "Bash": 6,
+        "Read": 10,
+        "Edit": 22,
+        "Glob": 1
+      },
+      "failedCalls": 1,
+      "deniedCalls": 1,
+      "skillsRead": [],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "Product collection": true,
+        "Body within 2% on all axes": true,
+        "At least 5% clear at every edge": true,
+        "Product fills 72–90% of width": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "chassis_mm": [
+          137.9999965429306,
+          37.99999877810478,
+          79.99999821186066
+        ],
+        "size_error_pct": 3.2155137330569517e-06,
+        "framing": [
+          0.12499996039432604,
+          0.07681429350395869,
+          0.8749999543409319,
+          0.9231857908409963
+        ],
+        "width_pct": 74.99999939466059,
+        "margin_pct": 7.681420915900372
+      },
+      "sourceSHA256": {
+        "final.blend": "91df9457c574151ab39c3257c4316f0beabfefd9f48eff70d991fd9265183215",
+        "hero.png": "b6328dab4561803ac98e39f6f382d4971ae8704975786e1bd9c1a287e753dc62"
+      },
+      "imageSource": "hero.png",
+      "image": "media/camera-1-plain.webp",
+      "pixelsSHA256": "1821e7a55fbf52c86937ee0ce4c1d4699473d4a52f97ef30aafa72bf5d848a86",
+      "webpSHA256": "11f888c37c6104d3d61c9c26562f0758808b96fc3c1b969b9265403da5559d77"
+    },
+    {
+      "id": "camera-1-skills",
+      "task": "camera",
+      "condition": "skills",
+      "timedOut": false,
+      "durationMs": 898332,
+      "calls": 57,
+      "turns": 58,
+      "callsByType": {
+        "Read": 12,
+        "Glob": 1,
+        "Grep": 1,
+        "Write": 3,
+        "Bash": 8,
+        "Edit": 32
+      },
+      "failedCalls": 3,
+      "deniedCalls": 1,
+      "skillsRead": [
+        "blender-core",
+        "blender-hardsurface-modeling",
+        "blender-lighting-lookdev",
+        "blender-pbr-materials",
+        "blender-camera-framing",
+        "blender-rendering"
+      ],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "Product collection": true,
+        "Body within 2% on all axes": true,
+        "At least 5% clear at every edge": true,
+        "Product fills 72–90% of width": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "chassis_mm": [
+          137.9999965429306,
+          37.99999877810478,
+          79.99999821186066
+        ],
+        "size_error_pct": 3.2155137330569517e-06,
+        "framing": [
+          0.11000002095981942,
+          0.07111089307061308,
+          0.8900000873460399,
+          0.9288890383922752
+        ],
+        "width_pct": 78.00000663862204,
+        "margin_pct": 7.111089307061308
+      },
+      "sourceSHA256": {
+        "final.blend": "3c2c90b37fe13c28b111125b37372f219b5eafac7a14155d7c48c163d7799735",
+        "hero.png": "bad4848a0b8682ef1689521bcc424637e3a5626fb22e2bc05224487c7104005b"
+      },
+      "imageSource": "hero.png",
+      "image": "media/camera-1-skills.webp",
+      "pixelsSHA256": "e832e6a41caa359bb3a1bd4a0811f8675ec3bbf10ff8d2ff740ab70a6a56686b",
+      "webpSHA256": "22df47068c6d89ebdca8ddd59784a962431bb2d758e48629c974fd0745c4e341"
+    },
+    {
+      "id": "lamp-1-plain",
+      "task": "lamp",
+      "condition": "plain",
+      "timedOut": false,
+      "durationMs": 512897,
+      "calls": 26,
+      "turns": 27,
+      "callsByType": {
+        "Write": 2,
+        "Bash": 7,
+        "Read": 6,
+        "Edit": 11
+      },
+      "failedCalls": 1,
+      "deniedCalls": 1,
+      "skillsRead": [],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "24 fps, playback frames 1–48": true,
+        "Five parented joint markers": true,
+        "Elbow and wrist gaps ≤ 0.5 mm": true,
+        "Base and arm lengths stable to 0.5 mm": true,
+        "Wrist travels at least 120 mm": true,
+        "Frames 1 and 49 agree within 0.5 mm": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "elbow_gap_mm": 7.451162650797372e-05,
+        "wrist_gap_mm": 0.00012287900542947368,
+        "base_drift_mm": 0.0,
+        "arm_drift_mm": 0.00011035195819886212,
+        "wrist_travel_mm": 403.80526553838735,
+        "seam_delta_mm": 3.9653089796385887,
+        "closure_mm": 0.0
+      },
+      "sourceSHA256": {
+        "final.blend": "49cc0e99d3fbb5eb584ed5e2fa66796161b5f9ffa13ef0145cfadab08e1b9a24",
+        "hero.png": "50ee735da565ae1a5611f76f3e58fcb42e09787e018ddfe19039f3e463b9e0cd"
+      },
+      "imageSource": "hero.png",
+      "image": "media/lamp-1-plain.webp",
+      "pixelsSHA256": "c25f3078e52b99e6b86f8de598d6dd4c29272c8e07a79b5420a8082df3f17aea",
+      "webpSHA256": "9ff5f1970cd2a4d817c1bc8bc46de82ee80838512f01eda3f0707e9aa82f79f1",
+      "movie": "media/lamp-1-plain.mp4",
+      "movieSHA256": "3f1e8ecf108a2a1e19357b58d41fbba9395916e8f9c25b7a30d29933db095a99"
+    },
+    {
+      "id": "lamp-1-skills",
+      "task": "lamp",
+      "condition": "skills",
+      "timedOut": false,
+      "durationMs": 591240,
+      "calls": 39,
+      "turns": 40,
+      "callsByType": {
+        "Read": 8,
+        "Glob": 2,
+        "Write": 1,
+        "Bash": 7,
+        "Edit": 21
+      },
+      "failedCalls": 1,
+      "deniedCalls": 1,
+      "skillsRead": [
+        "blender-core",
+        "blender-animation",
+        "blender-lighting-lookdev"
+      ],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "24 fps, playback frames 1–48": true,
+        "Five parented joint markers": true,
+        "Elbow and wrist gaps ≤ 0.5 mm": true,
+        "Base and arm lengths stable to 0.5 mm": true,
+        "Wrist travels at least 120 mm": true,
+        "Frames 1 and 49 agree within 0.5 mm": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "elbow_gap_mm": 0.0,
+        "wrist_gap_mm": 0.0,
+        "base_drift_mm": 0.0,
+        "arm_drift_mm": 6.415578701535196e-05,
+        "wrist_travel_mm": 215.53042156962414,
+        "seam_delta_mm": 5.888603782108141,
+        "closure_mm": 0.0
+      },
+      "sourceSHA256": {
+        "final.blend": "4a5e321fb23ad2ac0bd21000199dd7cfd28db593f7418ca5f3e1e7b7514d3ccc",
+        "hero.png": "ec5b236d919f1a6907cafd4e1207c269549ce03e2d27d75b62268e45a3f2b3a9"
+      },
+      "imageSource": "hero.png",
+      "image": "media/lamp-1-skills.webp",
+      "pixelsSHA256": "e1aa9d6ba7728b6dc37e1d4261c1bda6a10749ee5e3f0af66f8e1db15a77227b",
+      "webpSHA256": "a6e5f0e861213a8643396acd4335b439b1e86deaf78923acf143a3dc48bb1cc8",
+      "movie": "media/lamp-1-skills.mp4",
+      "movieSHA256": "182516cae588a575b29e39424234379d39d81aec999ac6880e4595da367ce826"
+    },
+    {
+      "id": "headphones-1-plain",
+      "task": "headphones",
+      "condition": "plain",
+      "timedOut": false,
+      "durationMs": 453927,
+      "calls": 17,
+      "turns": 18,
+      "callsByType": {
+        "Glob": 1,
+        "Write": 3,
+        "Bash": 7,
+        "Edit": 5,
+        "Read": 1
+      },
+      "failedCalls": 4,
+      "deniedCalls": 1,
+      "skillsRead": [],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "Active static 65 mm Campaign camera": true,
+        "View direction within 0.1°": true,
+        "Inside safe area on all 48 frames": true,
+        "At least 90% of safe width or height": true,
+        "Original camera transform retained": true,
+        "Product motion and timing preserved": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "angle_error_deg": 0.0,
+        "failed_frames": [],
+        "safe_frames": 48,
+        "framing": [
+          0.07904274400326222,
+          0.08914997010377634,
+          0.6009572103071523,
+          0.9108500348083324
+        ],
+        "fill_pct": 99.00000779572964,
+        "right_clear_pct": 39.90427896928477
+      },
+      "sourceSHA256": {
+        "input.blend": "c28facee3da531f5fb4a2c0dca31629a5afc850585a4ed5c0e24d678179a17b9",
+        "final.blend": "1c78a2ff325f686a4bb00623101dec2dd2ceab5bd0b0ad8cb46181225a15e341",
+        "hero.png": "b01bbd7d8e544b5ada4c694591e1d1e4c25cd158f4c5ea8496b6032d3fdb969e"
+      },
+      "imageSource": "hero.png",
+      "image": "media/headphones-1-plain.webp",
+      "pixelsSHA256": "001b18bfc70cbd9e9cfda487a4bf966c044683f58e581a3e30932d545a9a0781",
+      "webpSHA256": "12fe5ce659d99e4be8cfe6fdb743995a2944a294c1d9702c282c3272047b3618",
+      "movie": "media/headphones-1-plain.mp4",
+      "movieSHA256": "1492f68b6f2094d88549033e431441724e4d9761d64147cc8e84887f1a5243f8"
+    },
+    {
+      "id": "headphones-1-skills",
+      "task": "headphones",
+      "condition": "skills",
+      "timedOut": false,
+      "durationMs": 63107,
+      "calls": 11,
+      "turns": 12,
+      "callsByType": {
+        "Read": 4,
+        "Glob": 1,
+        "Write": 3,
+        "Bash": 3
+      },
+      "failedCalls": 0,
+      "deniedCalls": 0,
+      "skillsRead": [
+        "blender-core",
+        "blender-camera-framing"
+      ],
+      "toolsReferenced": [
+        "camera_frame"
+      ],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "Active static 65 mm Campaign camera": true,
+        "View direction within 0.1°": true,
+        "Inside safe area on all 48 frames": true,
+        "At least 90% of safe width or height": true,
+        "Original camera transform retained": true,
+        "Product motion and timing preserved": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "angle_error_deg": 0.0,
+        "failed_frames": [],
+        "safe_frames": 48,
+        "framing": [
+          0.07914185869138901,
+          0.0849993380039647,
+          0.6000198158567575,
+          0.9149994253656221
+        ],
+        "fill_pct": 100.0000105255009,
+        "right_clear_pct": 39.99801841432426
+      },
+      "sourceSHA256": {
+        "input.blend": "c28facee3da531f5fb4a2c0dca31629a5afc850585a4ed5c0e24d678179a17b9",
+        "final.blend": "b0893bf25689c9c1d4ced1579648dc84c947c3d5aa30b463c210061c4cf280db",
+        "hero.png": "5b6049511d5b75d12f1042dad89b28214e7f8a1ec4bb90ddfdff282678fb2ee4"
+      },
+      "imageSource": "hero.png",
+      "image": "media/headphones-1-skills.webp",
+      "pixelsSHA256": "2e1ae603eb3102aa42016a2682e57a6720b50713fb9abbfa128eac900cd1417d",
+      "webpSHA256": "4dfdab95f61e5684eb4253287d8865b0e895df883f45a9f0cdf5f7b0f51ac8d1",
+      "movie": "media/headphones-1-skills.mp4",
+      "movieSHA256": "7c7d9e2b8bebea4114d9bbc18f7875298ceb25549800d0d0dc95dda9f9967d80"
+    },
+    {
+      "id": "game-1-plain",
+      "task": "game",
+      "condition": "plain",
+      "timedOut": false,
+      "durationMs": 310745,
+      "calls": 25,
+      "turns": 26,
+      "callsByType": {
+        "Glob": 1,
+        "Write": 4,
+        "Bash": 8,
+        "Edit": 8,
+        "Read": 4
+      },
+      "failedCalls": 3,
+      "deniedCalls": 1,
+      "skillsRead": [],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "Delivery collection with meshes": true,
+        "Binary radio.glb delivered": true,
+        "Self-contained, no cameras or lights": true,
+        "At most 5,000 imported triangles": true,
+        "One to four assigned materials": true,
+        "Active UVs in range, no collapsed triangles": true,
+        "Dimensions within 1% on all axes": true,
+        "Center within 2 mm": true,
+        "At least 97% silhouette IoU in each view": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "source_tris": 37032,
+        "triangles": 4184,
+        "materials": 4,
+        "uv_valid": true,
+        "size_error_pct": 1.1813817146766326e-06,
+        "offset_mm": 1.4365180185950642e-06,
+        "front_iou_pct": 99.85798647295613,
+        "right_iou_pct": 99.5482600300089,
+        "top_iou_pct": 99.80259257478889
+      },
+      "sourceSHA256": {
+        "input.blend": "654cf300a9a702f204568124ca664e64331a3ad2c7430c33ad03f4f8d6c7894f",
+        "final.blend": "db7a0d6f2c564adda831f4bad2d16040079859d7c7a5fe08f5b42cf02db3f8cc",
+        "hero.png": "e10744847334dfadf6357b6e8d474f6262e9face96eb474ff3f97d3e93594664",
+        "radio.glb": "aa0c226cd8bd773f41bb36654ebca6f8a1de021ae91149e2ebaf74e1dafd67ca"
+      },
+      "imageSource": "hero.png",
+      "image": "media/game-1-plain.webp",
+      "pixelsSHA256": "7922c192cb32565b646fdb6a2cf43b357c69f7439161ca09c79ce03e6514cd39",
+      "webpSHA256": "56190ca35c453f3293d554f78b166b96aab5a1e8e47c27826dfbf0157aeeced3"
+    },
+    {
+      "id": "game-1-skills",
+      "task": "game",
+      "condition": "skills",
+      "timedOut": false,
+      "durationMs": 307471,
+      "calls": 30,
+      "turns": 31,
+      "callsByType": {
+        "Read": 7,
+        "Glob": 1,
+        "Write": 4,
+        "Bash": 10,
+        "Edit": 8
+      },
+      "failedCalls": 5,
+      "deniedCalls": 1,
+      "skillsRead": [
+        "blender-core",
+        "blender-game-optimization",
+        "blender-export-pipelines"
+      ],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "Delivery collection with meshes": true,
+        "Binary radio.glb delivered": true,
+        "Self-contained, no cameras or lights": true,
+        "At most 5,000 imported triangles": true,
+        "One to four assigned materials": true,
+        "Active UVs in range, no collapsed triangles": true,
+        "Dimensions within 1% on all axes": true,
+        "Center within 2 mm": true,
+        "At least 97% silhouette IoU in each view": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "source_tris": 37032,
+        "triangles": 3612,
+        "materials": 4,
+        "uv_valid": true,
+        "size_error_pct": 1.1813817146766326e-06,
+        "offset_mm": 1.4365180185950642e-06,
+        "front_iou_pct": 99.903281284588,
+        "right_iou_pct": 99.66477540915703,
+        "top_iou_pct": 99.86571330592048
+      },
+      "sourceSHA256": {
+        "input.blend": "654cf300a9a702f204568124ca664e64331a3ad2c7430c33ad03f4f8d6c7894f",
+        "final.blend": "bbc1d2d7d304fa583a67d328d31c24997a4944f2561dafac7216bab152693ec8",
+        "hero.png": "d6fb1f5ae44e88d6f137213318c4da8f6643d53b4c33b37d06fc371ad0ad1880",
+        "radio.glb": "ce5cc1de6d198d3f41cbff55276deae76bb92c828bc88b276cdd2f26a9ead4f4"
+      },
+      "imageSource": "hero.png",
+      "image": "media/game-1-skills.webp",
+      "pixelsSHA256": "fd08e2ca960d715591ede91da66568ac355f491170dfefbc931d520164e69e63",
+      "webpSHA256": "72ed7db880452320f11ea57e4d7c09f7996fe4df02d1d8d90f68a9ec32e5cb9b"
+    },
+    {
+      "id": "bed-1-plain",
+      "task": "bed",
+      "condition": "plain",
+      "timedOut": false,
+      "durationMs": 846109,
+      "calls": 35,
+      "turns": 36,
+      "callsByType": {
+        "Glob": 2,
+        "Write": 1,
+        "Bash": 4,
+        "Read": 3,
+        "Edit": 25
+      },
+      "failedCalls": 1,
+      "deniedCalls": 1,
+      "skillsRead": [],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "24 fps, frames 1–96": true,
+        "Named blanket and mattress meshes": true,
+        "Editable cloth setup and collision surfaces": true,
+        "Internal bake or mesh pose sequence": true,
+        "Starts at least 35 cm above mattress": true,
+        "Mean blanket height decreases": true,
+        "Hangs below the mattress top outside its footprint": true,
+        "Final surface has vertical folds": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "cloth_modifiers": 1,
+        "collision_surfaces": 8,
+        "internal_bake": true,
+        "shape_keys": 0,
+        "clearance_cm": 56.60544037818909,
+        "descent_cm": 60.29247287616924,
+        "edge_drop_cm": 32.31160789728165,
+        "final_vertices": 44962,
+        "sample_height_cm": [
+          60.020464396520225,
+          12.24584356967805,
+          0.30446087277119505,
+          -0.056880514686474815,
+          -0.174700869627209,
+          -0.26592543265566704,
+          -0.27200847964902186
+        ],
+        "last_step_mm": 0.17434094633805702
+      },
+      "sourceSHA256": {
+        "final.blend": "5e9b3d3853788577a64372d12a13e6da5a0849c2ef42a917be1fdc4977e2ccfd",
+        "hero.png": "532bf925afab28569ee71581306bd093b02474942d0d0d2ca48bc01f6bce08f6"
+      },
+      "imageSource": "hero.png",
+      "image": "media/bed-1-plain.webp",
+      "pixelsSHA256": "dff104ace3e0e6328891cd84db6761e24ed4d6c729c2259f5e3e9920e4cd097e",
+      "webpSHA256": "84b5bb0abb7fcd92a42b49267d7743c5524d2db9e4275dad3b2d85a72c003bb6",
+      "movie": "media/bed-1-plain.mp4",
+      "movieSHA256": "b69d2913ee0fbc53f0155430e297d3a257eb0d3419a96243014f2e01e74ed100"
+    },
+    {
+      "id": "bed-1-skills",
+      "task": "bed",
+      "condition": "skills",
+      "timedOut": false,
+      "durationMs": 1308758,
+      "calls": 55,
+      "turns": 56,
+      "callsByType": {
+        "Read": 11,
+        "Glob": 1,
+        "Bash": 14,
+        "Write": 5,
+        "Grep": 1,
+        "Edit": 23
+      },
+      "failedCalls": 2,
+      "deniedCalls": 1,
+      "skillsRead": [
+        "blender-core",
+        "blender-simulation",
+        "blender-clothing"
+      ],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "24 fps, frames 1–96": true,
+        "Named blanket and mattress meshes": true,
+        "Editable cloth setup and collision surfaces": true,
+        "Internal bake or mesh pose sequence": true,
+        "Starts at least 35 cm above mattress": true,
+        "Mean blanket height decreases": true,
+        "Hangs below the mattress top outside its footprint": true,
+        "Final surface has vertical folds": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "cloth_modifiers": 1,
+        "collision_surfaces": 8,
+        "internal_bake": true,
+        "shape_keys": 0,
+        "clearance_cm": 44.951605796813965,
+        "descent_cm": 59.24094188995811,
+        "edge_drop_cm": 63.09985378757119,
+        "final_vertices": 58514,
+        "sample_height_cm": [
+          48.00000191346048,
+          4.80900598952786,
+          1.4239370397115425,
+          -0.2895532005849466,
+          -4.033612454244551,
+          -10.972820571635678,
+          -11.240939976497632
+        ],
+        "last_step_mm": 8.98684587336334
+      },
+      "sourceSHA256": {
+        "final.blend": "20318306f8e9c69bb9f7b4ff2e536a29807dabfdbc4525d3ed8b25f4075e3426",
+        "hero.png": "6ff262f148d8cc53f8886dcf304cdd3cf3bcf0b38e42c343d54982797651867e"
+      },
+      "imageSource": "hero.png",
+      "image": "media/bed-1-skills.webp",
+      "pixelsSHA256": "2d4c0932658bb6526dd60cfc47254e18f532aaa41a208b55818ced829db93e33",
+      "webpSHA256": "1e11943234ec8372ff4b848c96a2e475fe632571c06576b0b59af8bc62ddedc3",
+      "movie": "media/bed-1-skills.mp4",
+      "movieSHA256": "6191cb05cb2ae92ac801370a9e2055647523934fcd795e9a3da43de45c222e91"
+    },
+    {
+      "id": "rts-1-plain",
+      "task": "rts",
+      "condition": "plain",
+      "timedOut": false,
+      "durationMs": 985089,
+      "calls": 44,
+      "turns": 45,
+      "callsByType": {
+        "Glob": 1,
+        "Write": 1,
+        "Bash": 9,
+        "Edit": 25,
+        "Read": 8
+      },
+      "failedCalls": 3,
+      "deniedCalls": 2,
+      "skillsRead": [],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "24 fps, frames 1–48": false,
+        "MedicRig armature": true,
+        "Weighted mesh using the rig": true,
+        "Active action or NLA track": true,
+        "Rigged geometry is 1.65–2 m tall at frame 1": true,
+        "Both sole markers exist": true,
+        "First and closing joint positions within 1 mm": true,
+        "Left sole reaches 5 cm and plants within 1 cm of ground": true,
+        "Right sole reaches 5 cm and plants within 1 cm of ground": true,
+        "Both feet lift in each 24-frame cycle": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "playback_end": 49,
+        "bones": 22,
+        "weighted_meshes": 1,
+        "height_m": 1.768385887145996,
+        "seam_mm": 0.0,
+        "midpoint_mm": 0.0,
+        "left_lift_cm": 23.626989126205444,
+        "left_low_cm": 1.1175870895385742e-06,
+        "left_contact_frames": 14,
+        "right_lift_cm": 23.626989126205444,
+        "right_low_cm": 1.1175870895385742e-06,
+        "right_contact_frames": 14
+      },
+      "sourceSHA256": {
+        "final.blend": "558e4c5da1a6ad19ffb898dec1049b9b8412094a28aad1f5090f32745030a3e7",
+        "hero.png": "7a6db8a3fb37537ac32d09b903b0e33a98384b1da8aa349eaf07f62308968544"
+      },
+      "imageSource": "hero.png",
+      "image": "media/rts-1-plain.webp",
+      "pixelsSHA256": "e03d9e2d152eaa50bdedfbd4d9f574e02b8e35cc119bafd5c376ffb079651910",
+      "webpSHA256": "8ee4fdf5c9f410373e18c9e32dcce6cfa6647b0786ff4cdeb04cce23ef1a9e9b",
+      "movie": "media/rts-1-plain.mp4",
+      "movieSHA256": "04faf460f985fdbe4dafedce0c4ae0a279367b42bf5b1510221d0db8a94e2146"
+    },
+    {
+      "id": "rts-1-skills",
+      "task": "rts",
+      "condition": "skills",
+      "timedOut": false,
+      "durationMs": 732917,
+      "calls": 21,
+      "turns": 22,
+      "callsByType": {
+        "Read": 6,
+        "Glob": 2,
+        "Write": 1,
+        "Bash": 3,
+        "Edit": 9
+      },
+      "failedCalls": 1,
+      "deniedCalls": 1,
+      "skillsRead": [
+        "blender-core",
+        "blender-character-rigging",
+        "blender-animation"
+      ],
+      "toolsReferenced": [],
+      "version": "2.1.348",
+      "checks": {
+        "1440 × 960 PNG": true,
+        "Scene reopens with a camera": true,
+        "24 fps, frames 1–48": false,
+        "MedicRig armature": true,
+        "Weighted mesh using the rig": true,
+        "Active action or NLA track": true,
+        "Rigged geometry is 1.65–2 m tall at frame 1": true,
+        "Both sole markers exist": true,
+        "First and closing joint positions within 1 mm": true,
+        "Left sole reaches 5 cm and plants within 1 cm of ground": true,
+        "Right sole reaches 5 cm and plants within 1 cm of ground": true,
+        "Both feet lift in each 24-frame cycle": true
+      },
+      "metrics": {
+        "engine": "CYCLES",
+        "playback_end": 49,
+        "bones": 20,
+        "weighted_meshes": 5,
+        "height_m": 1.7364923022687435,
+        "seam_mm": 0.0,
+        "midpoint_mm": 0.0,
+        "left_lift_cm": 18.274959921836853,
+        "left_low_cm": -1.0882788359367623e-05,
+        "left_contact_frames": 18,
+        "right_lift_cm": 18.274959921836853,
+        "right_low_cm": -1.1141128197778016e-05,
+        "right_contact_frames": 18
+      },
+      "sourceSHA256": {
+        "final.blend": "dc166f490ff389da2ecd78afdfc46ceaa5c3a22ad29fb3c6da7b1bb53768eadb",
+        "hero.png": "06831860dc8ee74a0f600ceb229ebea717b5d1a0bc586d54847458250a52f290"
+      },
+      "imageSource": "hero.png",
+      "image": "media/rts-1-skills.webp",
+      "pixelsSHA256": "b567d25e58358df951b9f3587389c3df5a9ae006b3f30a16b3800ae6f1a208d3",
+      "webpSHA256": "bdd86e14d3196fbc6a844b8d1ced0a8be9d5471242596076756d261697757b3b",
+      "movie": "media/rts-1-skills.mp4",
+      "movieSHA256": "7886af04b0476cb34c4ddf3bd6cdb0c6cd7949e8e75d55be52baf70aba6149ae"
+    }
+  ]
+}
