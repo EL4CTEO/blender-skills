@@ -4,7 +4,7 @@ description: Build and fit Blender armatures, Rigify metarigs and game skeletons
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Rigging and skinning

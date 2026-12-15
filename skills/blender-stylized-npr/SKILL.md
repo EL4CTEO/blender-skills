@@ -4,7 +4,7 @@ description: Create anime, cartoon or cel shading in Blender. Use for toon bands
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Cel shading, ink and Grease Pencil

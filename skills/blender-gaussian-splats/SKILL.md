@@ -4,7 +4,7 @@ description: Inspect and import 3D Gaussian splat scans from PLY or SPZ in Blend
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Gaussian splat scans

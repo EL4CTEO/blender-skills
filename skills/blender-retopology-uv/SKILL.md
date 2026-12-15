@@ -4,7 +4,7 @@ description: Retopologize a Blender sculpt or scan, unwrap UVs, pack islands, se
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Retopology and UV layout

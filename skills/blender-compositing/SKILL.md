@@ -4,7 +4,7 @@ description: Finish a Blender render in the compositor. Inspect scene effects, c
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Compositing and finishing

@@ -1,7 +1,7 @@
 # Hermes Agent manifest. Keep `name`/`version` in sync with
 # .claude-plugin/plugin.json and .codex-plugin/plugin.json (blender-agent-skills).
 name: blender-agent-skills
-version: "2.0.0"
+version: "2.1.0"
 description: "Blender 5.2 LTS and 5.3 workflows as skills for Hermes Agent: 28 skills covering scene setup, modeling, UVs, materials, baking, rigging, animation, shots, rendering, simulation and export QA, plus 45 headless tools that run in a saved .blend."
 author: "EL4CTEO (Hermes adapter)"
 homepage: https://github.com/EL4CTEO/blender-skills

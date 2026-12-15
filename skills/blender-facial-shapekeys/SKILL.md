@@ -4,7 +4,7 @@ description: Set up Blender shape keys and facial rigs. Use for ARKit blendshape
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Facial animation and shape keys
