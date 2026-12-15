@@ -52,30 +52,6 @@ See the [installation guide](docs/install.md) for OpenCode, Gemini CLI, Copilot,
 
 Choose one method and start a new session. The background runner needs Python 3.9+ and Blender. Native Gaussian splats require Blender 5.3.
 
-## Try a sample scene
-
-These are the original inputs. Download a scene, open your agent in the same folder and try the prompt below it.
-
-| [Download headphones.blend](https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/examples/studio/headphones.blend) | [Download game.blend](https://raw.githubusercontent.com/EL4CTEO/blender-skills/main/examples/studio/game.blend) |
-|---|---|
-| ![Animated ivory and navy headphones](examples/studio/headphones.webp) | ![A teal radio with a brass grille and tuning dial](examples/studio/game.webp) |
-| Frame the animated headphones with a new 65 mm camera. Leave the right third clear for a headline. Check all 48 frames and save a copy. | Reduce the radio from 37,032 to at most 5,000 triangles. Keep the handle, knobs and grille. Reimport the GLB and report its size and material count. |
-
-Both scenes were built in Blender 5.3.1. You can [rebuild them from source](examples/studio/fixtures.py) or open the [camera framing](skills/blender-camera-framing/SKILL.md) and [game optimization](skills/blender-game-optimization/SKILL.md) guides.
-
-<details>
-<summary>Run the headphone framing example from a checkout</summary>
-
-From the repository root, create a camera named `Campaign` and save a separate file.
-
-```bash
-python skills/blender-core/scripts/run_in_blender.py --blend examples/studio/headphones.blend --tool camera_frame --require-pass -- --collection Product --vertices --frames 1-48 --safe 0.055 0.085 0.625 0.915 --min-fill 0.9 --create Campaign --lens 65 --azimuth 24 --elevation 12 --activate --save campaign.blend
-```
-
-Open `campaign.blend` and scrub the shot. The safe area ends at 62.5% of the frame width, leaving at least 37.5% clear on the right. Check `pass`, `bounds` and `fill` in the JSON output.
-
-</details>
-
 ## With vs without skills
 
 [Compare renders from the same model and prompts](https://el4cteo.github.io/blender-skills/comparison/).
