@@ -4,7 +4,7 @@ description: Render stills, animation frames or previews in Blender Cycles, EEVE
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Render stills, frames and previews

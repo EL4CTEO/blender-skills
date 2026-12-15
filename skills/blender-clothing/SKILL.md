@@ -4,7 +4,7 @@ description: Make Blender clothing follow a character through poses and body mor
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Clothing and deformation checks

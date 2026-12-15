@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0] - 2026-12-15
 
 ### Agent workflows
 
@@ -13,6 +13,11 @@
 - `camera_frame` can fit a nested collection, measure evaluated mesh vertices and enforce a minimum fraction of the safe area across a shot.
 - `check_export` can check the world bounds center, count distinct materials assigned to faces and reject out-of-range or collapsed UVs on a single tile.
 - Wire reviews avoid spikes on acute triangles (#38 by dennev) and account for parent scale. Mesh checks reject mixed or excluded targets instead of reporting a partial success.
+
+### Comparisons
+
+- [Compare six tasks with Sonnet 5.5](https://el4cteo.github.io/blender-skills/comparison/) using image sliders, synchronized playback, full prompts and measurements from the saved scenes.
+- Added two editable [source scenes](examples/studio) for framing an animated product and optimizing a radio for export.
 
 ## [2.0.0] - 2026-12-12
 
