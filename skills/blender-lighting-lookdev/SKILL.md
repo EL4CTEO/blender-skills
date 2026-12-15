@@ -38,6 +38,10 @@ Choose emitter size from highlight shape and shadow softness. A larger area ligh
 
 ## Camera and review
 
+For a static product, lock the camera and move one source at a time. Look at the largest reflective surface first. Slide a rectangular emitter until a bright band follows its edge, then rotate the panel or place a dark card so the reflection grades into a darker value. Keep the subject distinct from the background along both contours. A second broad frontal light can erase this separation.
+
+Inspect the final view at thumbnail size, then check the most important small feature at 100%. If lettering disappears under glare, change the reflected panel angle before increasing contrast. If a glossy part reads as a solid black hole, give it something bright to reflect and check for intersecting surfaces. Keep contact shadows attached to the support and leave the scale and camera unchanged between comparisons.
+
 - A longer lens with a greater camera distance flattens perspective for the same crop. A short lens close to a product exaggerates the nearest edge. Start around 50–85 mm for a neutral product shot and adjust using the silhouette.
 - Set focus on the important surface. Compare a sharp render with the depth-of-field version, especially around branding, transparent edges and small fasteners. Confirm scene scale first.
 - Keep the display transform consistent across variants. Add a neutral gray and reflective reference when comparing material response. Review a dark and a bright environment for assets that must work in both.

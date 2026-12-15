@@ -11,6 +11,8 @@ metadata:
 
 Establish the dominant shapes from the front, side and three-quarter views at the intended viewing distance. Record at least one known dimension. Resolve proportions and contact points before cutting panels or adding fasteners.
 
+For a close product shot, choose a construction detail the viewer can follow. Seat each control on a collar with a visible gap, give openings a rim and a recessed interior, and let a real edge catch the light at material transitions. Check the visible side as carefully as the front. Align repeating grooves with the mechanism and keep their spacing readable at delivery size. A feature that disappears in the preview needs a full-scale check before adding more geometry.
+
 | Surface and destination | Construction |
 |---|---|
 | Real-time, broad planes and crisp edge highlights | Editable booleans, bevels and weighted normals with tiled textures or trim strips |

@@ -9,6 +9,7 @@
 
 ### Framing and delivery
 
+- `render_batch --region` renders a detail at the intended pixel scale, reports the saved crop dimensions and restores the original render border.
 - `camera_frame` can fit a nested collection, measure evaluated mesh vertices and enforce a minimum fraction of the safe area across a shot.
 - `check_export` can check the world bounds center, count distinct materials assigned to faces and reject out-of-range or collapsed UVs on a single tile.
 - Wire reviews avoid spikes on acute triangles (#38 by dennev) and account for parent scale. Mesh checks reject mixed or excluded targets instead of reporting a partial success.
