@@ -90,3 +90,21 @@ def test_objects_outside_the_view_layer_are_reported_not_listed_as_exported():
     r = ex.run(preset="unity", objects=["SM_Keep", "SM_Gone"], out=str(TMP / "exp_excl" / "keep.fbx"))
     assert r["ok"] and r["files"][0]["objects"] == ["SM_Keep"], r
     assert any("SM_Gone" in w for w in r["warnings"]), r["warnings"]
+
+
+def test_set_selection_off_fails_instead_of_exporting_everything():
+    ex = skill_module("blender-export-pipelines", "export_asset")
+    fresh()
+    fx.cube("SM_Keep", size=1)
+    fx.cube("SM_Other", size=1, location=(3, 0, 0))
+    for preset, name, flag in (("unity", "sel.fbx", "use_selection=false"),
+                               ("gltf", "sel.glb", "use_selection=0"),
+                               ("usd", "sel.usda", "selected_objects_only=false")):
+        out = str(TMP / "exp_sel" / name)
+        try:
+            ex.run(preset=preset, objects=["SM_Keep"], out=out, set=[flag])
+        except ValueError as e:
+            assert flag.split("=")[0] in str(e), e
+        else:
+            raise AssertionError(f"{flag} unexpectedly exported")
+        assert not os.path.exists(out), out
