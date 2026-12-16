@@ -37,7 +37,7 @@ Replace the example project path with your project. The shell installer creates 
 .\install\install.ps1 -Agent codex -Project ..\my-project
 ```
 
-Use the same agent, project and skill options with `--uninstall` or `-Uninstall` to remove that selection.
+Use the same agent, project and skill options with `--uninstall` or `-Uninstall` to remove that selection. The shell installers also accept `auto` (`--agent auto` / `-Agent auto`), detected the same way as the npm CLI. An explicit `--scope`/`-Scope` wins; `--project`/`-Project` implies project scope only when scope is absent.
 
 ## Hermes Agent
 
