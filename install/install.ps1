@@ -6,7 +6,7 @@ Defaults: -Agent claude,agents  -Scope user  (copies; -Link makes junctions, no 
 "agents" = ~/.agents/skills, read by Codex, OpenCode, Gemini CLI, GitHub Copilot and Cursor.
 #>
 param(
-    [string[]]$Agent = @("claude", "agents"),
+    [string[]]$Agent,
     [ValidateSet("user", "project")][string]$Scope = "user",
     [string]$Project = (Get-Location).Path,
     [switch]$Link,
@@ -15,12 +15,14 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "agents.ps1")
+if (-not $PSBoundParameters.ContainsKey("Agent")) { $Agent = $script:AgentDefault }
 if ($PSBoundParameters.ContainsKey("Project")) { $Scope = "project" }
 $Agent = @($Agent -split "," | ForEach-Object { $_.Trim() })
 foreach ($a in $Agent) {
-    if ($a -notin @("claude", "agents", "codex", "opencode", "gemini", "copilot", "cursor", "all")) { throw "unknown agent '$a'" }
+    if ($a -notin $script:AgentNames -and $a -ne "all") { throw "unknown agent '$a'" }
 }
-if ($Agent -contains "all") { $Agent = @("claude", "agents", "opencode", "gemini", "copilot", "cursor") }
+if ($Agent -contains "all") { $Agent = $script:AgentAll }
 $Skills = @($Skills -split "," | ForEach-Object { $_.Trim() })
 $aliasesByName = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $Root "skills/blender-core/scripts/skill_aliases.txt")) {
@@ -43,19 +45,10 @@ foreach ($name in $Skills) {
 if ($Skills.Count) { $selected = @($selected | Where-Object { $Skills -contains $_.Name }) }
 
 function Get-Target([string]$a) {
-    $u = $HOME; $p = $Project
-    $map = @{
-        "claude:user" = "$u\.claude\skills";            "claude:project" = "$p\.claude\skills"
-        "agents:user" = "$u\.agents\skills";            "agents:project" = "$p\.agents\skills"
-        "codex:user" = "$u\.agents\skills";             "codex:project" = "$p\.agents\skills"
-        "opencode:user" = "$u\.config\opencode\skills"; "opencode:project" = "$p\.opencode\skills"
-        "gemini:user" = "$u\.gemini\skills";            "gemini:project" = "$p\.gemini\skills"
-        "copilot:user" = "$u\.copilot\skills";          "copilot:project" = "$p\.github\skills"
-        "cursor:user" = "$u\.cursor\skills";            "cursor:project" = "$p\.cursor\skills"
-    }
-    $k = "${a}:$Scope"
-    if (-not $map.ContainsKey($k)) { throw "unknown agent $a" }
-    return $map[$k]
+    $base = if ($Scope -eq "user") { $HOME } else { $Project }
+    $target = $base
+    foreach ($part in ((Get-AgentRel $a $Scope) -split "/")) { $target = Join-Path $target $part }
+    return $target
 }
 
 $seen = @{}

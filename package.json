@@ -7,6 +7,7 @@
   },
   "files": [
     "cli/blender-skills.js",
+    "agents.json",
     "skills",
     "!**/__pycache__",
     "!**/*.pyc",

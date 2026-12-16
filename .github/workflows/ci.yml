@@ -17,6 +17,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: python tools/sync_shared.py --check
+      - run: python tools/sync_agents.py --check
       - run: python tools/validate_skills.py --strict
       - run: python -m unittest discover -s tests/unit
       - run: python tools/trigger_check.py

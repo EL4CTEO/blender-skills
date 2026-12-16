@@ -6,6 +6,8 @@
 # "agents" = ~/.agents/skills, read by Codex, OpenCode, Gemini CLI, GitHub Copilot and Cursor.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=install/agents.sh
+source "$ROOT/install/agents.sh"
 AGENTS=() SCOPE=user PROJECT="$PWD" MODE=link UNINSTALL=0 ONLY=""
 fail() { printf '%s\n' "blender-skills: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
@@ -26,14 +28,11 @@ while [ $# -gt 0 ]; do
     *) fail "unknown argument '$1'" ;;
   esac
 done
-[[ -n "${AGENTS[*]:-}" ]] || AGENTS=(claude agents)
+[[ -n "${AGENTS[*]:-}" ]] || AGENTS=("${AGENTS_DEFAULT[@]}")
 for agent in "${AGENTS[@]}"; do
-  case "$agent" in
-    claude|agents|codex|opencode|gemini|copilot|cursor|all) ;;
-    *) fail "unknown agent '$agent'" ;;
-  esac
+  [[ "$agent" == all || " ${AGENTS_KNOWN[*]} " == *" $agent "* ]] || fail "unknown agent '$agent'"
 done
-[[ " ${AGENTS[*]} " == *" all "* ]] && AGENTS=(claude agents opencode gemini copilot cursor)
+[[ " ${AGENTS[*]} " == *" all "* ]] && AGENTS=("${AGENTS_ALL[@]}")
 aliases="$ROOT/skills/blender-core/scripts/skill_aliases.txt"
 names=()
 for s in "$ROOT"/skills/*/; do
@@ -59,16 +58,9 @@ if [[ -n "$ONLY" ]]; then
 fi
 
 target() {  # $1 agent -> skills dir
-  local u="$HOME" p="$PROJECT"
-  case "$1:$SCOPE" in
-    claude:user) echo "$u/.claude/skills" ;;      claude:project) echo "$p/.claude/skills" ;;
-    agents:user|codex:user) echo "$u/.agents/skills" ;; agents:project|codex:project) echo "$p/.agents/skills" ;;
-    opencode:user) echo "$u/.config/opencode/skills" ;; opencode:project) echo "$p/.opencode/skills" ;;
-    gemini:user) echo "$u/.gemini/skills" ;;      gemini:project) echo "$p/.gemini/skills" ;;
-    copilot:user) echo "$u/.copilot/skills" ;;    copilot:project) echo "$p/.github/skills" ;;
-    cursor:user) echo "$u/.cursor/skills" ;;      cursor:project) echo "$p/.cursor/skills" ;;
-    *) fail "unknown agent '$1'" ;;
-  esac
+  local rel
+  rel="$(agent_rel "$1" "$SCOPE")" || fail "unknown agent '$1'"
+  if [ "$SCOPE" = user ]; then echo "$HOME/$rel"; else echo "$PROJECT/$rel"; fi
 }
 
 SEEN=" "
