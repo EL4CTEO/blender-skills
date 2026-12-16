@@ -157,19 +157,6 @@ def resolve_object(name):
         raise KeyError(f"object not found: {name}") from None
 
 
-def resolve_objects(names):
-    """Resolve a list of object names; see resolve_object()."""
-    return [resolve_object(n) for n in names]
-
-
-def resolve_collection(name):
-    """One collection by name, with an actionable error instead of a bare KeyError."""
-    try:
-        return bpy.data.collections[name]
-    except KeyError:
-        raise KeyError(f"collection not found: {name}") from None
-
-
 def tag(block, tool):
     """Track outputs explicitly. A prefix alone does not establish ownership."""
     block["_bas_created_by"] = f"{tool}:{block.name}"
