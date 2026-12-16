@@ -82,6 +82,16 @@ def _module(path):
     return mod
 
 
+def _coerce(v):
+    """Exporter operators reject strings for int/float/bool properties, so convert --set values."""
+    for t in (int, float):
+        try:
+            return t(v)
+        except ValueError:
+            pass
+    return {"true": True, "false": False}.get(v.lower(), v)
+
+
 def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_to=None, shard=None,
         set=None, stream=False, **_):  # noqa: A002
     if not bpy.app.background:
@@ -133,7 +143,7 @@ def run(inp=None, op="report", to="glb", out="", script=None, kwargs=None, save_
     if not isinstance(kw, dict):
         raise ValueError("--kwargs must be a JSON object")
     exp_kw = dict(x.split("=", 1) for x in set or [])
-    exp_kw = {k: {"true": True, "false": False}.get(v.lower(), v) for k, v in exp_kw.items()}
+    exp_kw = {k: _coerce(v) for k, v in exp_kw.items()}
     mod = _module(bpy.path.abspath(script)) if op == "script" else None
     results, failed, t0 = [], [], time.time()
     checked, rejected = 0, []
