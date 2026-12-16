@@ -4,7 +4,7 @@ description: Reduce triangle count, draw calls and texture memory for Blender ga
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Game asset optimization

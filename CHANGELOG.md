@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.1] - 2026-12-16
+
+### Runner and installers
+
+- The runner picks the newest Blender patch release, reads the version from the Blender folder name, finds two more Windows install locations and rejects an empty `--blend` or `--expr` (#51).
+- `install.sh` and `install.ps1` accept the same agent and skill lists as the npm CLI, including `--agent auto`. An explicit `--scope` now wins over `--project` (#49).
+
+### Tools
+
+- `export_asset` refuses `--set` values that turn off selection-only export. They wrote the whole scene while reporting only the chosen objects (#55).
+- `bake_action`, `loop_check` and `retarget` name the missing object in their error (#54).
+
+### Guidance
+
+- Rendering covers what to do without a usable GPU: estimate from one frame and get approval before an off-machine render (#56).
+
+Thanks to sandikodev for #49, #51, #52, #54 and #55, and to jasmylab-admin for #56.
+
 ## [2.1.0] - 2026-12-15
 
 ### Agent workflows

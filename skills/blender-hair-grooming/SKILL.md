@@ -4,7 +4,7 @@ description: Groom hair, fur or a beard on a Blender surface. Use for scalp mask
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Hair, fur and cards

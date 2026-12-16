@@ -4,7 +4,7 @@ description: Simulate Blender cloth draping, rigid body collisions, soft fabric,
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Simulation and cached motion
