@@ -66,7 +66,7 @@ def catalog():
     aliases = skill_aliases()
     tools = {}
     for path in sorted(root.glob("blender-*/scripts/*.py")):
-        if path.name.startswith("_") or path.stem in {"run_in_blender", "track_camera"}:
+        if path.name.startswith("_") or path.stem in {"run_in_blender", "track_camera", "meshy_api"}:
             continue
         if (path.parents[1] / "SKILL.md").is_file():
             # A copied 2.0 installation may still contain the former skill.

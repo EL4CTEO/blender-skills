@@ -164,7 +164,7 @@ class RunnerCliTests(unittest.TestCase):
                     (location / "SKILL.md").touch()
                 (location / "scripts" / (name.rpartition("-")[-1] + ".py")).touch()
             here = root / "blender-core" / "scripts" / "run_in_blender.py"
-            for hidden in ("run_in_blender.py", "_bpyx.py", "track_camera.py"):
+            for hidden in ("run_in_blender.py", "_bpyx.py", "track_camera.py", "meshy_api.py"):
                 (here.parent / hidden).touch()
             with mock.patch.object(run_in_blender, "__file__", str(here)):
                 self.assertEqual(set(run_in_blender.catalog()), {"core", "framing"})
