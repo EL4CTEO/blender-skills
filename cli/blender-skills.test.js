@@ -124,3 +124,26 @@ test("--agent auto detects OpenCode and installs only the matching target", () =
   assert.ok(!fs.existsSync(path.join(dir, ".agents", "skills", "blender-core", "SKILL.md")));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("comma lists trim whitespace and repeated --skills accumulates", () => {
+  const dir = tmp();
+  const r = run("--project", dir, "--agent", "claude, agents", "--skills", "blender-core,", "--skills", " blender-asset-qa");
+  assert.strictEqual(r.status, 0, r.stderr);
+  for (const agent of [".claude", ".agents"]) {
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, agent, "skills")).sort(), ["blender-asset-qa", "blender-core"]);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("project installs work with HOME unset", () => {
+  const dir = tmp();
+  const env = { ...process.env };
+  delete env.HOME;
+  const r = spawnSync(process.execPath, [BIN, "install", "--project", dir, "--agent", "claude", "--skills", "blender-core"], {
+    encoding: "utf8",
+    env,
+  });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(fs.existsSync(path.join(dir, ".claude", "skills", "blender-core", "SKILL.md")));
+  fs.rmSync(dir, { recursive: true, force: true });
+});

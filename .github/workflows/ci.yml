@@ -39,6 +39,47 @@ jobs:
           test -f "$project/.agents/skills/blender-pbr-materials/scripts/decal.py"
           test -f "$project/.agents/skills/blender-core/references/workflows.md"
           ./install/install.sh --project "$project" --agent codex --uninstall
+          ./install/install.sh --project "$project" --agent 'claude, agents' --copy --skills blender-core --skills 'blender-asset-qa, blender-core'
+          test -f "$project/.claude/skills/blender-core/SKILL.md"
+          test -f "$project/.claude/skills/blender-asset-qa/SKILL.md"
+          test -f "$project/.agents/skills/blender-core/SKILL.md"
+          ./install/install.sh --project "$project" --agent 'claude, agents' --uninstall
+          auto_home="$RUNNER_TEMP/fake home"
+          auto_project="$RUNNER_TEMP/blender skills auto"
+          mkdir -p "$auto_home" "$auto_project/.cursor"
+          env -i PATH="$PATH" HOME="$auto_home" CLAUDECODE=1 /bin/bash ./install/install.sh --project "$auto_project" --agent auto --copy --skills blender-core
+          test -f "$auto_project/.claude/skills/blender-core/SKILL.md"
+          test -f "$auto_project/.cursor/skills/blender-core/SKILL.md"
+          test ! -e "$auto_project/.gemini/skills/blender-core"
+          env -i PATH="$PATH" HOME="$auto_home" CLAUDECODE=1 /bin/bash ./install/install.sh --project "$auto_project" --agent auto --uninstall
+          test ! -e "$auto_project/.claude/skills/blender-core"
+          cursor_project="$RUNNER_TEMP/blender skills cursor"
+          env -i PATH="$PATH" HOME="$auto_home" CURSOR_SESSION_ID=ci /bin/bash ./install/install.sh --project "$cursor_project" --agent auto --copy --skills blender-core
+          test -f "$cursor_project/.cursor/skills/blender-core/SKILL.md"
+          test ! -e "$cursor_project/.agents/skills/blender-core"
+          fallback_project="$RUNNER_TEMP/blender skills fallback"
+          env -i PATH="$PATH" HOME="$auto_home" /bin/bash ./install/install.sh --project "$fallback_project" --agent auto --copy --skills blender-core
+          test -f "$fallback_project/.agents/skills/blender-core/SKILL.md"
+          if env -i PATH="$PATH" /bin/bash ./install/install.sh --project "$RUNNER_TEMP/no-home" --agent auto; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/no-home"
+          scope_project="$RUNNER_TEMP/blender skills scope"
+          env -i PATH="$PATH" HOME="$auto_home" /bin/bash ./install/install.sh --project "$scope_project" --scope user --agent claude --copy --skills blender-core
+          test -f "$auto_home/.claude/skills/blender-core/SKILL.md"
+          test ! -e "$scope_project/.claude/skills/blender-core"
+          env -i PATH="$PATH" HOME="$auto_home" /bin/bash ./install/install.sh --scope user --project "$scope_project" --agent claude --copy --skills blender-core
+          test -f "$auto_home/.claude/skills/blender-core/SKILL.md"
+          env -i PATH="$PATH" /bin/bash ./install/install.sh --project "$scope_project" --agent claude --copy --skills blender-core
+          test -f "$scope_project/.claude/skills/blender-core/SKILL.md"
+          if env -i PATH="$PATH" /bin/bash ./install/install.sh --agent claude --copy --skills blender-core; then exit 1; fi
+          if env -i PATH="$PATH" HOME="$auto_home" /bin/bash ./install/install.sh --project "$scope_project" --agent 'cl au de' --copy --skills blender-core; then exit 1; fi
+          ./install/install.sh --project "$project" --agent 'claude,,agents,' --copy --skills 'blender-core,, blender-asset-qa,'
+          test -f "$project/.claude/skills/blender-core/SKILL.md"
+          mkdir -p skills/blender-core/scripts/__pycache__
+          touch skills/blender-core/scripts/__pycache__/probe.pyc skills/blender-core/scripts/loose.pyc
+          ./install/install.sh --project "$project" --agent claude --copy --skills blender-core
+          test ! -e "$project/.claude/skills/blender-core/scripts/__pycache__"
+          test ! -e "$project/.claude/skills/blender-core/scripts/loose.pyc"
+          rm -rf skills/blender-core/scripts/__pycache__ skills/blender-core/scripts/loose.pyc
 
   windows-installers:
     runs-on: windows-latest
@@ -63,6 +104,37 @@ jobs:
           .\install\install.ps1 -Project $project -Agent codex -Skills 'blender-interchange-qa,blender-time-of-day'
           foreach ($script in 'blender-export-pipelines/scripts/check_export.py','blender-weather-fx/scripts/scene_mood.py') {
             if (!(Test-Path -LiteralPath (Join-Path $project ".agents/skills/$script"))) { throw "Missing $script" }
+          }
+          $autoProject = Join-Path $env:RUNNER_TEMP 'blender skills auto [test]'
+          New-Item -ItemType Directory -Force -Path (Join-Path $autoProject '.cursor') | Out-Null
+          $oldClaudeCode = $env:CLAUDECODE
+          try {
+            $env:CLAUDECODE = "1"
+            .\install\install.ps1 -Project $autoProject -Agent auto -Skills blender-core
+            if (!(Test-Path -LiteralPath (Join-Path $autoProject '.claude/skills/blender-core/SKILL.md'))) { throw 'Auto claude marker failed' }
+            if (!(Test-Path -LiteralPath (Join-Path $autoProject '.cursor/skills/blender-core/SKILL.md'))) { throw 'Auto cursor marker failed' }
+            if (Test-Path -LiteralPath (Join-Path $autoProject '.gemini/skills/blender-core')) { throw 'Auto negative failed' }
+            .\install\install.ps1 -Project $autoProject -Agent auto -Skills blender-core -Uninstall
+            if (Test-Path -LiteralPath (Join-Path $autoProject '.claude/skills/blender-core')) { throw 'Auto uninstall failed' }
+            $env:CLAUDECODE = $null
+            Remove-Item Env:CURSOR_AGENT, Env:CURSOR_SESSION_ID, Env:CURSOR_HOME -ErrorAction SilentlyContinue
+            $cursorProject = Join-Path $env:RUNNER_TEMP 'blender skills cursor [test]'
+            $env:CURSOR_SESSION_ID = "ci"
+            .\install\install.ps1 -Project $cursorProject -Agent auto -Skills blender-core
+            if (!(Test-Path -LiteralPath (Join-Path $cursorProject '.cursor/skills/blender-core/SKILL.md'))) { throw 'Auto cursor env failed' }
+            $env:CURSOR_SESSION_ID = $null
+            $scopeProject = Join-Path $env:RUNNER_TEMP 'blender skills scope [test]'
+            .\install\install.ps1 -Project $scopeProject -Scope user -Agent claude -Skills blender-core
+            if (!(Test-Path -LiteralPath (Join-Path $HOME '.claude/skills/blender-core/SKILL.md'))) { throw 'Scope user override failed' }
+            if (Test-Path -LiteralPath (Join-Path $scopeProject '.claude/skills/blender-core')) { throw 'Scope user leaked into project' }
+            $accepted = $true
+            try { .\install\install.ps1 -Project $scopeProject -Agent ',' -Skills blender-core } catch { $accepted = $false }
+            if ($accepted) { throw 'Empty agent list accepted' }
+            .\install\install.ps1 -Project $scopeProject -Agent 'claude,,agents,' -Skills 'blender-core,,blender-asset-qa,'
+            if (!(Test-Path -LiteralPath (Join-Path $scopeProject '.claude/skills/blender-asset-qa/SKILL.md'))) { throw 'Csv empty tokens failed' }
+          } finally {
+            $env:CLAUDECODE = $oldClaudeCode
+            Remove-Item Env:CURSOR_AGENT, Env:CURSOR_SESSION_ID, Env:CURSOR_HOME -ErrorAction SilentlyContinue
           }
 
   blender-tests:
