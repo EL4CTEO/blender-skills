@@ -4,7 +4,7 @@ description: Edit rendered shots, footage, music, titles and crossfades into an 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Video editing and motion tracking

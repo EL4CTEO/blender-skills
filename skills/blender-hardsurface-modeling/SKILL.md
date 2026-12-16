@@ -4,7 +4,7 @@ description: Model hard-surface props, furniture, vehicles and mechanical parts 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Hard-surface modeling

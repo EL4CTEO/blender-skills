@@ -4,7 +4,7 @@ description: Write or debug a Blender add-on or extension with an operator, pane
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Develop a Blender extension

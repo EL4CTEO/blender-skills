@@ -4,7 +4,7 @@ description: Export assets to Unity, Unreal, Roblox, Godot or the web in FBX, gl
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Export and verify a delivery

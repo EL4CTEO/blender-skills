@@ -4,7 +4,7 @@ description: Render stills, animation frames or previews in Blender Cycles, EEVE
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Render stills, frames and previews
@@ -24,6 +24,15 @@ Read `engine`, `device` for Cycles, `res`, `view`, `files` and `sec_per_image`. 
 | `CYCLES` | Final products, indirect light, reflections, glass and volumes | CPU works headlessly. GPU requests probe an actual supported backend, falling back to CPU. |
 | `BLENDER_EEVEE` | Fast previews, Shader to RGB, stylized animation | Needs graphics support even in the background. Check screen-dependent reflections and shadow stability in motion. |
 | `BLENDER_WORKBENCH` | Shape, playblasts and contact sheets | Requires a graphics context. It cannot certify the final material or lights. |
+
+## Without a usable GPU
+
+A Cycles GPU request falls back to CPU when the probe finds no supported backend. Read `device` on a proof before a long job.
+
+- Render one representative frame at final settings and multiply `sec_per_image` by the frame count. Report the estimate before starting a long CPU render.
+- Before sending work to another machine, farm or cloud service, show the user the expected time and cost and get their approval.
+- There, test about 10 consecutive frames first and estimate the full range again from them.
+- Send a packed copy saved under a new name (`bpy.ops.file.pack_all()`), never the original `.blend`. Check that linked libraries and caches travel with it. Keep API keys out of the scene, scripts and logs.
 
 ## Inspect a detail at delivery scale
 

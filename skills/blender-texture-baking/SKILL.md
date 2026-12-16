@@ -4,7 +4,7 @@ description: Bake a normal map, AO, curvature, thickness, ID or PBR texture set 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Texture baking with Cycles
