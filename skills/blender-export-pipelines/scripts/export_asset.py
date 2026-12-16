@@ -142,6 +142,9 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
     for item in set or []:
         k, v = item.split("=", 1)
         kw[k] = _coerce(v)
+    if kw.get("use_selection") is False:
+        raise ValueError("--set use_selection=false would export the whole scene and misreport the "
+                         "objects list; narrow the export with --objects/--collection instead")
     obs = _gather(objects, collection)
     if not obs:
         raise ValueError("nothing to export")
