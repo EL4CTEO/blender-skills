@@ -221,3 +221,13 @@ def test_clip_scope_and_loop_check_restores_original_slot():
     result = bake.run(source=arm.name, target=target.name, step=4, clean=False)
     assert {rec["clip"] for rec in result["baked"]} == {"Walk", "Run"}, result
     assert tuple(bpy.data.actions["Game|Run"].frame_range) == (1, 24)
+
+
+def test_bake_missing_target_names_the_object():
+    ba = skill_module("blender-animation", "bake_action")
+    try:
+        ba.run(source="NoSuchSource", target="NoSuchTarget")
+    except KeyError as e:
+        assert "object not found: NoSuchTarget" in str(e)
+    else:
+        raise AssertionError("missing target unexpectedly succeeded")

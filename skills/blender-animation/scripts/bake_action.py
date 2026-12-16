@@ -97,7 +97,7 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         raise ValueError("use --source and --target to bake, or --target with --follow")
     if step <= 0:
         raise ValueError("--step must be at least 1")
-    tgt = bpy.data.objects[target]
+    tgt = bx.resolve_object(target)
     if tgt.type != "ARMATURE":
         raise ValueError("target must be an armature")
     if follow:
@@ -105,7 +105,7 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         if tgt.animation_data:
             tgt.animation_data.action = None
         return {"ok": True, "following": True}
-    src = bpy.data.objects[source]
+    src = bx.resolve_object(source)
     if src.type != "ARMATURE":
         raise ValueError("source must be an armature")
     same = src == tgt
