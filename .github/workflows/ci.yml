@@ -39,6 +39,11 @@ jobs:
           test -f "$project/.agents/skills/blender-pbr-materials/scripts/decal.py"
           test -f "$project/.agents/skills/blender-core/references/workflows.md"
           ./install/install.sh --project "$project" --agent codex --uninstall
+          ./install/install.sh --project "$project" --agent 'claude, agents' --copy --skills blender-core --skills 'blender-asset-qa, blender-core'
+          test -f "$project/.claude/skills/blender-core/SKILL.md"
+          test -f "$project/.claude/skills/blender-asset-qa/SKILL.md"
+          test -f "$project/.agents/skills/blender-core/SKILL.md"
+          ./install/install.sh --project "$project" --agent 'claude, agents' --uninstall
 
   windows-installers:
     runs-on: windows-latest

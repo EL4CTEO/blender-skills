@@ -21,11 +21,23 @@ while [ $# -gt 0 ]; do
     --project) PROJECT="$2"; SCOPE=project; shift 2 ;;
     --copy) MODE=copy; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
-    --skills) ONLY="$2"; shift 2 ;;
+    --skills) ONLY="${ONLY:+$ONLY,}$2"; shift 2 ;;
     -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
     *) fail "unknown argument '$1'" ;;
   esac
 done
+if [[ -n "${AGENTS[*]:-}" ]]; then
+  SPLIT_AGENTS=()
+  for agent in "${AGENTS[@]}"; do
+    IFS=, read -r -a parts <<< "$agent"
+    for part in "${parts[@]}"; do
+      part="${part//[[:space:]]/}"
+      [ -n "$part" ] && SPLIT_AGENTS+=("$part")
+    done
+  done
+  [ ${#SPLIT_AGENTS[@]} -gt 0 ] || fail "--agent needs a value"
+  AGENTS=("${SPLIT_AGENTS[@]}")
+fi
 [[ -n "${AGENTS[*]:-}" ]] || AGENTS=(claude agents)
 for agent in "${AGENTS[@]}"; do
   case "$agent" in
@@ -48,6 +60,8 @@ if [[ -n "$ONLY" ]]; then
   [[ -n "${selected[*]:-}" ]] || fail "--skills needs at least one skill name"
   ONLY=""
   for name in "${selected[@]}"; do
+    name="${name//[[:space:]]/}"
+    [ -n "$name" ] || continue
     if [[ $UNINSTALL -eq 0 ]]; then
       while read -r old current; do
         if [[ "$name" == "$old" ]]; then name="$current"; break; fi
@@ -56,6 +70,7 @@ if [[ -n "$ONLY" ]]; then
     [[ "$name" =~ ^blender-[a-z0-9-]+$ && " ${names[*]} " == *" $name "* ]] || fail "unknown skill '$name'"
     ONLY="${ONLY:+$ONLY,}$name"
   done
+  [ -n "$ONLY" ] || fail "--skills needs at least one skill name"
 fi
 
 target() {  # $1 agent -> skills dir
