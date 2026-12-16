@@ -22,7 +22,7 @@ python skills/blender-core/scripts/run_in_blender.py --tool batch_process --requ
 ```
 
 - **Report** — compare file count with the requested scope. The inventory includes triangles, material count, images, missing image paths and actions. Open a representative file to investigate unusual values.
-- **Convert** — target `glb`, `fbx`, `obj`, `stl`, `usd`, `usdz` or `blend`. Use `--set key=value` for exporter booleans or strings. These are Blender exporter arguments. For engine-specific settings use `blender-export-pipelines`. Open a result with `check_export` before processing the full library.
+- **Convert** — target `glb`, `fbx`, `obj`, `stl`, `usd`, `usdz` or `blend`. Use `--set key=value` for exporter numbers, booleans or strings. These are Blender exporter arguments. For engine-specific settings use `blender-export-pipelines`. Open a result with `check_export` before processing the full library.
 - **Script** — use a trusted module with `run(**kwargs)` returning a dictionary. Query its `-- --help` and use `dest` keys in the JSON object. Set `objects` explicitly when a file's saved selection could narrow the scope. Without `--save-to` scene edits disappear. A script may still write files itself.
 
 ## Preserve inputs and evidence
