@@ -45,6 +45,41 @@ class WslBlenderDetectionTests(unittest.TestCase):
                  mock.patch.object(run_in_blender, "_wslpath", return_value=None):
                 self.assertEqual(run_in_blender.find_blender(), exe)
 
+    @unittest.skipIf(os.name == "nt", "manual-install patterns only apply on POSIX hosts")
+    def test_find_blender_prefers_higher_patch_version(self):
+        self.assertGreater(run_in_blender._ver("/opt/blender-5.3.1/blender"),
+                           run_in_blender._ver("/opt/blender-5.3.0/blender"))
+        with tempfile.TemporaryDirectory() as td:
+            for version in ("5.3.0", "5.3.1"):
+                exe = os.path.join(td, f"blender-{version}", "blender")
+                os.makedirs(os.path.dirname(exe))
+                Path(exe).touch()
+            with mock.patch.dict(os.environ, {"HOME": td}, clear=True), \
+                 mock.patch.object(run_in_blender.shutil, "which", return_value=None), \
+                 mock.patch.object(run_in_blender, "is_wsl", return_value=False):
+                self.assertEqual(run_in_blender.find_blender(),
+                                 os.path.join(td, "blender-5.3.1", "blender"))
+
+    def test_ver_prefers_blender_anchored_version(self):
+        self.assertEqual(run_in_blender._ver("/opt/2024.01/blender-5.3.1/blender"), (5, 3, 1))
+        self.assertEqual(run_in_blender._ver("/srv/v3.11/blender-2.9/blender"), (2, 9, 0))
+        self.assertEqual(run_in_blender._ver("/opt/blender/5.3.1/blender"), (5, 3, 1))
+        self.assertEqual(run_in_blender._ver(r"C:\Steam\steamapps\common\Blender\blender.exe"), (0, 0, 0))
+
+    @unittest.skipIf(os.name == "nt", "tilde expansion via HOME only applies on POSIX hosts")
+    def test_blender_exe_tilde_expanded(self):
+        with tempfile.TemporaryDirectory() as td:
+            exe = Path(td) / "myblender" / "blender"
+            exe.parent.mkdir()
+            exe.touch()
+            with mock.patch.dict(os.environ, {"HOME": td, "BLENDER_EXE": "~/myblender/blender"}, clear=True):
+                self.assertEqual(run_in_blender.find_blender(), str(exe))
+
+    def test_native_windows_patterns_cover_steam_and_x86_foundation(self):
+        patterns = run_in_blender._native_windows_patterns()
+        self.assertIn(r"C:\Program Files (x86)\Blender Foundation\Blender *\blender.exe", patterns)
+        self.assertIn(r"C:\Program Files\Steam\steamapps\common\Blender\blender.exe", patterns)
+
     def test_blender_exe_override_accepts_windows_path_on_wsl(self):
         windows_exe = r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
         wsl_exe = "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
@@ -199,6 +234,31 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(exc.exception.code, 2)
         self.assertIn("--blend", stderr.getvalue())
         find.assert_not_called()
+
+    def test_empty_blend_and_expr_rejected_before_blender(self):
+        for argv in (["runner", "--blend=", "skill.py"], ["runner", "--expr=", "skill.py"]):
+            with mock.patch("sys.argv", argv), \
+                 mock.patch.object(run_in_blender, "find_blender") as find, \
+                 redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as exc:
+                    run_in_blender.main()
+            self.assertEqual(exc.exception.code, 2)
+            find.assert_not_called()
+
+    def test_malformed_skill_aliases_report_json_not_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            here = root / "blender-core" / "scripts" / "run_in_blender.py"
+            here.parent.mkdir(parents=True)
+            here.with_name("skill_aliases.txt").write_text("onlyonetoken\n")
+            with mock.patch.object(run_in_blender, "__file__", str(here)):
+                status, rows, run = self.invoke(["--list"])
+                run.assert_not_called()
+                status2, rows2, run2 = self.invoke(["blender-texturing/scripts/x.py"])
+                run2.assert_not_called()
+            self.assertEqual((status, status2), (2, 2))
+            self.assertIn("invalid skill alias", rows[0]["error"])
+            self.assertIn("invalid skill alias", rows2[0]["error"])
 
     def test_factory_startup_precedes_opening_the_input_file(self):
         status, rows, run = self.invoke(["--blend", "scene.blend", "skill.py", "--", "--objects", "Cube"],

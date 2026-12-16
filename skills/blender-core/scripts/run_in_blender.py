@@ -37,7 +37,15 @@ def skill_aliases():
     path = Path(__file__).with_name("skill_aliases.txt")
     if not path.is_file():
         return {}
-    return dict(line.split() for line in path.read_text("utf-8").splitlines() if line.strip())
+    aliases = {}
+    for line in path.read_text("utf-8").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            raise ValueError(f"invalid skill alias line: {line!r}")
+        aliases[parts[0]] = parts[1]
+    return aliases
 
 
 def migrated_script(value):
@@ -73,8 +81,9 @@ def catalog():
 
 
 def _ver(path):
-    m = re.search(r"(\d+)\.(\d+)", path)
-    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    m = (re.search(r"blender[- ]?(\d+)\.(\d+)(?:\.(\d+))?", path, re.I)
+         or re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", path))
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (0, 0, 0)
 
 
 def _wslpath(style, value):
@@ -125,8 +134,10 @@ def _wsl_windows_roots(mount_root="/mnt"):
 def _native_windows_patterns():
     return [
         r"C:\Program Files\Blender Foundation\Blender *\blender.exe",
+        r"C:\Program Files (x86)\Blender Foundation\Blender *\blender.exe",
         os.path.expandvars(r"%LOCALAPPDATA%\Programs\Blender Foundation\Blender *\blender.exe"),
         r"C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe",
+        r"C:\Program Files\Steam\steamapps\common\Blender\blender.exe",
     ]
 
 
@@ -144,7 +155,7 @@ def _wsl_windows_patterns(mount_root="/mnt"):
 
 
 def find_blender():
-    env = os.environ.get("BLENDER_EXE")
+    env = os.path.expanduser(os.environ.get("BLENDER_EXE", "").strip())
     if env:
         if os.path.isfile(env):
             return env
@@ -268,6 +279,10 @@ def main():
     args = parser.parse_args(argv[:end])
     if args.empty and args.user_prefs:
         parser.error("--empty uses factory settings and cannot be combined with --user-prefs")
+    if args.blend == "":
+        parser.error("--blend requires a FILE")
+    if args.expr == "":
+        parser.error("--expr requires an expression")
     rest = [unmangle(arg) for arg in argv[end + 1:]]
     if args.list or args.tool is not None:
         try:
@@ -300,7 +315,12 @@ def main():
     if args.expr is not None:
         cmd += ["--python-expr", args.expr]
     else:
-        cmd += ["-P", to_windows_path(migrated_script(unmangle(args.script)), exe)]
+        try:
+            script = migrated_script(unmangle(args.script))
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}))
+            return 2
+        cmd += ["-P", to_windows_path(script, exe)]
     cmd += ["--"] + convert_rest_paths(rest, exe)
     try:
         # Keep a bounded diagnostic tail and forward each completed record immediately.
