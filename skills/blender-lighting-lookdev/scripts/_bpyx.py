@@ -149,6 +149,14 @@ def objects(names=None, types=("MESH",)):
     return sel or [o for o in pool if o.visible_get()]
 
 
+def resolve_object(name):
+    """One object by name, with an actionable error instead of a bare KeyError."""
+    try:
+        return bpy.data.objects[name]
+    except KeyError:
+        raise KeyError(f"object not found: {name}") from None
+
+
 def tag(block, tool):
     """Track outputs explicitly. A prefix alone does not establish ownership."""
     block["_bas_created_by"] = f"{tool}:{block.name}"
