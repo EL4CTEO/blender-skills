@@ -160,8 +160,12 @@ def check_skill(d, errs, warns):
         for link in LINK_RE.findall(f.read_text("utf-8")):
             if "://" in link or link.startswith("mailto:"):
                 continue
-            if not (f.parent / link).resolve().exists():
+            target = (f.parent / link).resolve()
+            if not target.exists():
                 errs.append(f"{f.relative_to(ROOT)}: broken link {link}")
+            elif d.resolve() not in target.parents:
+                errs.append(f"{f.relative_to(ROOT)}: link escapes the skill dir {link} "
+                            "(skills must install standalone)")
         for name in sorted(set(SCRIPT_RE.findall(f.read_text("utf-8"))) - PLACEHOLDER_PY - known_py()):
             if not name.startswith("test_"):
                 errs.append(f"{f.relative_to(ROOT)}: mentions {name}, which no skill ships")
@@ -187,12 +191,33 @@ def check_skill(d, errs, warns):
     return n_tok
 
 
+def check_mark_parity(errs):
+    """The @@JSON@@ marker is defined in shared/_bpyx.py and run_in_blender.py; keep them equal."""
+    def mark_of(path):
+        try:
+            tree = ast.parse(path.read_text("utf-8"))
+        except (OSError, SyntaxError):
+            return None
+        for node in tree.body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "MARK"
+                    and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
+                return node.value.value
+        return None
+
+    shared = mark_of(ROOT / "shared" / "_bpyx.py")
+    runner = mark_of(ROOT / "skills" / "blender-core" / "scripts" / "run_in_blender.py")
+    if shared is None or runner is None or shared != runner:
+        errs.append(f"@@JSON@@ marker mismatch: shared/_bpyx.py={shared!r} run_in_blender.py={runner!r}")
+
+
 def main():
     errs, warns, rows = [], [], []
     skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
     for d in skills:
         rows.append((d.name, check_skill(d, errs, warns)))
     check_catalog(skills, errs)
+    check_mark_parity(errs)
     shared = (ROOT / "shared" / "_bpyx.py").read_bytes()
     for c in (ROOT / "skills").glob("*/scripts/_bpyx.py"):
         if c.read_bytes() != shared:
