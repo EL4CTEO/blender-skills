@@ -132,6 +132,10 @@ jobs:
             if ($accepted) { throw 'Empty agent list accepted' }
             .\install\install.ps1 -Project $scopeProject -Agent 'claude,,agents,' -Skills 'blender-core,,blender-asset-qa,'
             if (!(Test-Path -LiteralPath (Join-Path $scopeProject '.claude/skills/blender-asset-qa/SKILL.md'))) { throw 'Csv empty tokens failed' }
+            $accepted = $true
+            try { .\install\install.ps1 -Project $scopeProject -Agent claude -Skills '' -Uninstall } catch { $accepted = $false }
+            if ($accepted) { throw 'Empty skill list accepted' }
+            if (!(Test-Path -LiteralPath (Join-Path $scopeProject '.claude/skills/blender-asset-qa/SKILL.md'))) { throw 'Empty skill list removed skills' }
           } finally {
             $env:CLAUDECODE = $oldClaudeCode
             Remove-Item Env:CURSOR_AGENT, Env:CURSOR_SESSION_ID, Env:CURSOR_HOME -ErrorAction SilentlyContinue

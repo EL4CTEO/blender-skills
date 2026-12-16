@@ -61,6 +61,8 @@ if ($Agent -contains "auto") {
         Select-Object -Unique)
 }
 $Skills = @($Skills -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+# An empty selection must not fall through to "all skills", least of all with -Uninstall.
+if ($PSBoundParameters.ContainsKey("Skills") -and -not $Skills.Count) { throw "--skills needs at least one skill name" }
 $aliasesByName = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $Root "skills/blender-core/scripts/skill_aliases.txt")) {
     if ($line -notmatch '^(blender-[a-z0-9-]+) (blender-[a-z0-9-]+)$') { throw "Invalid skill alias" }
