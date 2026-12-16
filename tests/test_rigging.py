@@ -74,6 +74,26 @@ def test_rig_check_dense_mesh():
     assert chk["skin"]["Dense"]["unweighted"] == 0, chk
 
 
+def test_rig_check_rejects_non_armature_and_non_mesh():
+    cube = fx.uv_sphere("NotAnArmature", segs=8, rings=4)
+    rc = skill_module("blender-character-rigging", "rig_check")
+    for bad, exc, text in ((cube.name, ValueError, "must be an armature"),
+                           ("NoSuchObject", KeyError, "object not found")):
+        try:
+            rc.run(armature=bad)
+        except exc as e:
+            assert text in str(e), e
+        else:
+            raise AssertionError(f"rig_check accepted {bad}")
+    _, arm = fx.simple_character()
+    try:
+        rc.run(armature=arm.name, meshes=[arm.name])
+    except ValueError as e:
+        assert "mesh objects" in str(e), e
+    else:
+        raise AssertionError("rig_check accepted an armature as a mesh")
+
+
 def test_stress_clear_restores_clip_and_preserves_similarly_named_action():
     _, arm = fx.simple_character()
     sc = bpy.context.scene
