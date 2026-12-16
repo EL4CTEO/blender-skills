@@ -4,12 +4,12 @@ description: AI 3D generation into Blender with the Meshy API - text-to-3D or im
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.0.0"
+  version: "2.1.1"
 ---
 
 # AI 3D generation (Meshy)
 
-The execution model is in `blender-core`. Generated meshes are a starting point: always run `blender-asset-qa` afterwards, and follow the [generated asset workflow](../blender-core/references/workflows.md#downloaded-or-generated-asset) to clean them up.
+The execution model is in `blender-core`. Generated meshes are a starting point: always run `blender-asset-qa` afterwards, and follow the downloaded or generated asset workflow in `blender-core` to clean them up.
 
 ## Setup
 - An API key from https://www.meshy.ai/settings/api in `MESHY_API_KEY` (environment of the Blender process). Never write the key into a script or `.blend`.
