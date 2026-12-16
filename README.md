@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/EL4CTEO/blender-skills" alt="MIT"></a>
 </p>
 
-Give your coding agent **29 Blender skills** and **47 headless tools** to build scenes, animate, render and verify exports in **Blender 5.2 LTS and 5.3**.
+Give your coding agent **29 Blender skills** and **46 headless tools** to build scenes, animate, render and verify exports in **Blender 5.2 LTS and 5.3**.
 
 Each skill teaches the agent how to approach a Blender task, which tools to run and how to check the result. Work on a saved `.blend` in the background or connect a live Blender session to include unsaved edits.
 
