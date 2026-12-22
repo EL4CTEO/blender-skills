@@ -51,7 +51,9 @@ def _mirror(name):
 
 def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
     bx.object_mode()
-    arm = bpy.data.objects[armature]
+    arm = bx.resolve_object(armature)
+    if arm.type != "ARMATURE":
+        raise ValueError(f"{armature} must be an armature")
     bones = arm.data.bones
     errors, warnings = [], []
     if any(abs(s - 1) > 1e-4 for s in arm.scale) or any(abs(r) > 1e-4 for r in arm.rotation_euler):
@@ -112,6 +114,9 @@ def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
     skin = {}
     obs = bx.objects(meshes) if meshes else [o for o in bpy.data.objects if o.type == "MESH" and any(
         m.type == "ARMATURE" and m.object == arm for m in o.modifiers)]
+    not_mesh = [o.name for o in obs if o.type != "MESH"]
+    if not_mesh:
+        raise ValueError(f"meshes must be mesh objects: {not_mesh}")
     deform_names = {b.name for b in deform}
     root_names = {b.name for b in roots}
     for ob in obs:
