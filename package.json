@@ -1,6 +1,6 @@
 {
   "name": "@el4cteo/blender-skills",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "28 Blender skills and 45 headless tools for AI coding agents. Build, animate, render and verify assets in Blender 5.2 LTS and 5.3.",
   "bin": {
     "blender-skills": "cli/blender-skills.js"

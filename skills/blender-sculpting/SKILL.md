@@ -4,7 +4,7 @@ description: Sculpt organic forms and creatures in Blender. Use for multires det
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.1"
+  version: "2.1.2"
 ---
 
 # Sculpting and high-poly preparation

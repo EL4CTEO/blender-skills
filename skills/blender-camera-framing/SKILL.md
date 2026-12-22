@@ -4,7 +4,7 @@ description: Fit a new Blender camera or check shot framing across animation fra
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.1"
+  version: "2.1.2"
 ---
 
 # Camera framing
