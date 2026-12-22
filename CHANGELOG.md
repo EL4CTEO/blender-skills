@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.2] - 2026-12-22
+
+### Tools
+
+- `batch_process --op convert --set` accepts numbers. Integer and decimal exporter options such as `export_image_quality=85` used to fail on every file (#58).
+- `rig_check` names the problem when `--armature` is missing or not an armature, or when `--meshes` holds something else than a mesh, instead of stopping on an internal error (#59).
+
+Thanks to tannn86 for #58 and #59.
+
 ## [2.1.1] - 2026-12-16
 
 ### Runner and installers

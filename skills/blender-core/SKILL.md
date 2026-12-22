@@ -4,7 +4,7 @@ description: Run bpy in Blender 5.2 LTS or 5.3 via MCP or headless CLI. Inspect 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.1"
+  version: "2.1.2"
 ---
 
 # Blender for agents

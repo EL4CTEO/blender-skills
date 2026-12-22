@@ -4,7 +4,7 @@ description: Animate Blender objects and rigs with keyframes, F-curves, action s
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.1"
+  version: "2.1.2"
 ---
 
 # Animation, retargeting and clip delivery
