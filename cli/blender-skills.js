@@ -65,11 +65,12 @@ function detectAgents(project) {
 
 function targetDir(agent, project) {
   const home = os.homedir();
+  const env = process.env;
   const user = {
-    claude: [home, ".claude", "skills"],
+    claude: [env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "skills"],
     agents: [home, ".agents", "skills"],
     codex: [home, ".agents", "skills"],
-    opencode: [home, ".config", "opencode", "skills"],
+    opencode: [env.XDG_CONFIG_HOME || path.join(home, ".config"), "opencode", "skills"],
     gemini: [home, ".gemini", "skills"],
     copilot: [home, ".copilot", "skills"],
     cursor: [home, ".cursor", "skills"],
