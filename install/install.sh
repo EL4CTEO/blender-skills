@@ -124,9 +124,9 @@ fi
 target() {  # $1 agent -> skills dir
   local u="${HOME:-}" p="$PROJECT"
   case "$1:$SCOPE" in
-    claude:user) echo "$u/.claude/skills" ;;      claude:project) echo "$p/.claude/skills" ;;
+    claude:user) echo "${CLAUDE_CONFIG_DIR:-$u/.claude}/skills" ;; claude:project) echo "$p/.claude/skills" ;;
     agents:user|codex:user) echo "$u/.agents/skills" ;; agents:project|codex:project) echo "$p/.agents/skills" ;;
-    opencode:user) echo "$u/.config/opencode/skills" ;; opencode:project) echo "$p/.opencode/skills" ;;
+    opencode:user) echo "${XDG_CONFIG_HOME:-$u/.config}/opencode/skills" ;; opencode:project) echo "$p/.opencode/skills" ;;
     gemini:user) echo "$u/.gemini/skills" ;;      gemini:project) echo "$p/.gemini/skills" ;;
     copilot:user) echo "$u/.copilot/skills" ;;    copilot:project) echo "$p/.github/skills" ;;
     cursor:user) echo "$u/.cursor/skills" ;;      cursor:project) echo "$p/.cursor/skills" ;;

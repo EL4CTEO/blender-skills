@@ -68,6 +68,10 @@ jobs:
           test ! -e "$scope_project/.claude/skills/blender-core"
           env -i PATH="$PATH" HOME="$auto_home" /bin/bash ./install/install.sh --scope user --project "$scope_project" --agent claude --copy --skills blender-core
           test -f "$auto_home/.claude/skills/blender-core/SKILL.md"
+          env -i PATH="$PATH" HOME="$auto_home" CLAUDE_CONFIG_DIR="$auto_home/claude work" XDG_CONFIG_HOME="$auto_home/xdg" /bin/bash ./install/install.sh --agent claude,opencode --copy --skills blender-asset-qa
+          test -f "$auto_home/claude work/skills/blender-asset-qa/SKILL.md"
+          test -f "$auto_home/xdg/opencode/skills/blender-asset-qa/SKILL.md"
+          test ! -e "$auto_home/.claude/skills/blender-asset-qa"
           env -i PATH="$PATH" /bin/bash ./install/install.sh --project "$scope_project" --agent claude --copy --skills blender-core
           test -f "$scope_project/.claude/skills/blender-core/SKILL.md"
           if env -i PATH="$PATH" /bin/bash ./install/install.sh --agent claude --copy --skills blender-core; then exit 1; fi
@@ -127,6 +131,12 @@ jobs:
             .\install\install.ps1 -Project $scopeProject -Scope user -Agent claude -Skills blender-core
             if (!(Test-Path -LiteralPath (Join-Path $HOME '.claude/skills/blender-core/SKILL.md'))) { throw 'Scope user override failed' }
             if (Test-Path -LiteralPath (Join-Path $scopeProject '.claude/skills/blender-core')) { throw 'Scope user leaked into project' }
+            $env:CLAUDE_CONFIG_DIR = Join-Path $env:RUNNER_TEMP 'claude work'
+            $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'xdg'
+            .\install\install.ps1 -Agent claude,opencode -Skills blender-asset-qa
+            if (!(Test-Path -LiteralPath (Join-Path $env:CLAUDE_CONFIG_DIR 'skills/blender-asset-qa/SKILL.md'))) { throw 'CLAUDE_CONFIG_DIR ignored' }
+            if (!(Test-Path -LiteralPath (Join-Path $env:XDG_CONFIG_HOME 'opencode/skills/blender-asset-qa/SKILL.md'))) { throw 'XDG_CONFIG_HOME ignored' }
+            Remove-Item Env:CLAUDE_CONFIG_DIR, Env:XDG_CONFIG_HOME
             $accepted = $true
             try { .\install\install.ps1 -Project $scopeProject -Agent ',' -Skills blender-core } catch { $accepted = $false }
             if ($accepted) { throw 'Empty agent list accepted' }
@@ -138,7 +148,7 @@ jobs:
             if (!(Test-Path -LiteralPath (Join-Path $scopeProject '.claude/skills/blender-asset-qa/SKILL.md'))) { throw 'Empty skill list removed skills' }
           } finally {
             $env:CLAUDECODE = $oldClaudeCode
-            Remove-Item Env:CURSOR_AGENT, Env:CURSOR_SESSION_ID, Env:CURSOR_HOME -ErrorAction SilentlyContinue
+            Remove-Item Env:CLAUDE_CONFIG_DIR, Env:XDG_CONFIG_HOME, Env:CURSOR_AGENT, Env:CURSOR_SESSION_ID, Env:CURSOR_HOME -ErrorAction SilentlyContinue
           }
 
   blender-tests:
