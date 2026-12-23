@@ -45,6 +45,10 @@ Use exact mesh names in the active view layer for `qa_check`. Pass a PNG path to
 | Empty material slot or missing image | Check face assignments, packed images and library-relative paths. Verify scalar maps and normal data are Non-Color. |
 | Unweighted vertices or excessive influences | Inspect deform groups and the Armature modifier with `rig_check`. Confirm weights in extreme poses. |
 
+## Optional repair handoff
+
+For static, untextured and unrigged geometry, the [Mesh Repair MCP example](references/mesh-repair-mcp.md) demonstrates repairing selected boundary loops while preserving an intentional bore. This external server is installed separately. Keep the original, inspect the repair verdict and rerun this skill's QA on the saved candidate. A `needs_review` candidate still requires review even when the local QA passes.
+
 ## State coverage precisely
 
 Geometry checks use evaluated meshes unless `--no-modifiers` is set. UV, material and vertex-group diagnostics use source data. The UV overlap estimate uses a coarse per-mesh raster. It cannot certify a shared atlas. Proximity tests sample triangles and islands, so inspect near-tangent details manually.
