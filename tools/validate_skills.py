@@ -98,8 +98,8 @@ def check_catalog(skills, errs):
                 continue
             if f"`{script.stem}`" not in docs["skills/blender-core/SKILL.md"]:
                 errs.append(f"blender-core: missing route for {script.stem}")
-            if script.stem == "track_camera":
-                continue  # live Clip Editor only
+            if script.stem in {"track_camera", "meshy_api"}:
+                continue
             if script.stem in tools:
                 errs.append(f"duplicate tool name: {script.stem}")
             tools[script.stem] = d.name

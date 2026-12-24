@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender AI Generation"
+  short_description: "Generate 3D meshes from text or images with Meshy"
+  default_prompt: "Use $blender-ai-generation to generate a mesh and validate the imported geometry."
