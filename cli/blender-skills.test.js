@@ -125,6 +125,24 @@ test("--agent auto detects OpenCode and installs only the matching target", () =
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("user installs follow CLAUDE_CONFIG_DIR and XDG_CONFIG_HOME", (t) => {
+  const home = tmp();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = {
+    ...process.env, HOME: home, USERPROFILE: home,
+    CLAUDE_CONFIG_DIR: path.join(home, "claude-work"), XDG_CONFIG_HOME: path.join(home, "xdg"),
+  };
+  const args = ["--agent", "claude,opencode", "--skills", "blender-core"];
+  const r = spawnSync(process.execPath, [BIN, "install", ...args], { encoding: "utf8", env });
+  assert.strictEqual(r.status, 0, r.stderr);
+  const installed = [path.join(home, "claude-work", "skills"), path.join(home, "xdg", "opencode", "skills")];
+  for (const dir of installed) assert.ok(fs.existsSync(path.join(dir, "blender-core", "SKILL.md")), dir);
+  assert.ok(!fs.existsSync(path.join(home, ".claude")));
+  assert.ok(!fs.existsSync(path.join(home, ".config")));
+  assert.strictEqual(spawnSync(process.execPath, [BIN, "uninstall", ...args], { env }).status, 0);
+  for (const dir of installed) assert.deepStrictEqual(fs.readdirSync(dir), []);
+});
+
 test("comma lists trim whitespace and repeated --skills accumulates", () => {
   const dir = tmp();
   const r = run("--project", dir, "--agent", "claude, agents", "--skills", "blender-core,", "--skills", " blender-asset-qa");

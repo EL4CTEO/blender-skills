@@ -13,7 +13,7 @@ npx @el4cteo/blender-skills list
 npx @el4cteo/blender-skills --agent codex --project .
 ```
 
-Choose `claude`, `agents`, `codex`, `opencode`, `gemini`, `copilot`, `cursor`, `all` or `auto`. Without flags the installer writes to both `~/.claude/skills` and `~/.agents/skills`. For a minimal installation include core and the specialists you need.
+Choose `claude`, `agents`, `codex`, `opencode`, `gemini`, `copilot`, `cursor`, `all` or `auto`. Without flags the installer writes to both `~/.claude/skills` and `~/.agents/skills`. If `CLAUDE_CONFIG_DIR` is set, Claude Code skills go to its `skills` folder. OpenCode follows `XDG_CONFIG_HOME` the same way. For a minimal installation include core and the specialists you need.
 
 ```bash
 npx @el4cteo/blender-skills --project . --agent cursor --skills blender-core,blender-asset-qa

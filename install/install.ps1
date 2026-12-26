@@ -85,11 +85,13 @@ if ($Skills.Count) { $selected = @($selected | Where-Object { $Skills -contains 
 
 function Get-Target([string]$a) {
     $u = $HOME; $p = $Project
+    $claude = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { "$u\.claude" }
+    $xdg = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { "$u\.config" }
     $map = @{
-        "claude:user" = "$u\.claude\skills";            "claude:project" = "$p\.claude\skills"
+        "claude:user" = "$claude\skills";               "claude:project" = "$p\.claude\skills"
         "agents:user" = "$u\.agents\skills";            "agents:project" = "$p\.agents\skills"
         "codex:user" = "$u\.agents\skills";             "codex:project" = "$p\.agents\skills"
-        "opencode:user" = "$u\.config\opencode\skills"; "opencode:project" = "$p\.opencode\skills"
+        "opencode:user" = "$xdg\opencode\skills";       "opencode:project" = "$p\.opencode\skills"
         "gemini:user" = "$u\.gemini\skills";            "gemini:project" = "$p\.gemini\skills"
         "copilot:user" = "$u\.copilot\skills";          "copilot:project" = "$p\.github\skills"
         "cursor:user" = "$u\.cursor\skills";            "cursor:project" = "$p\.cursor\skills"
