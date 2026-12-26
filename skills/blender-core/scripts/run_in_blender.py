@@ -19,6 +19,7 @@ Exit codes: 0 ran, 1 execution failed, 2 invalid request or Blender unavailable,
 """
 import argparse
 from collections import deque
+import difflib
 import glob
 import json
 import os
@@ -155,7 +156,8 @@ def _wsl_windows_patterns(mount_root="/mnt"):
 
 
 def find_blender():
-    env = os.path.expanduser(os.environ.get("BLENDER_EXE", "").strip())
+    """Locate Blender. An explicit BLENDER_EXE that does not resolve is an error, never another version."""
+    env = os.path.expanduser(os.environ.get("BLENDER_EXE", "").strip().strip("\"'"))
     if env:
         if os.path.isfile(env):
             return env
@@ -163,6 +165,7 @@ def find_blender():
             converted = _windows_to_wsl(env)
             if os.path.isfile(converted):
                 return converted
+        raise FileNotFoundError(f"BLENDER_EXE is not a file: {env}. Fix or unset it")
     hit = shutil.which("blender") or shutil.which("blender.exe")
     if hit:
         return hit
@@ -294,10 +297,16 @@ def main():
             print(json.dumps({"ok": True, "tools": {name: p.parents[1].name for name, p in tools.items()}}))
             return 0
         if args.tool not in tools:
-            print(json.dumps({"ok": False, "error": f"Unknown headless tool {args.tool!r}. Check --list."}))
+            close = difflib.get_close_matches(args.tool, tools, n=3)
+            hint = f"Did you mean {' or '.join(close)}?" if close else "Check --list."
+            print(json.dumps({"ok": False, "error": f"Unknown headless tool {args.tool!r}. {hint}"}))
             return 2
         args.script = str(tools[args.tool])
-    exe = find_blender()
+    try:
+        exe = find_blender()
+    except FileNotFoundError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        return 2
     if not exe:
         print(json.dumps({"ok": False, "error": "Blender not found; set BLENDER_EXE"}))
         return 2

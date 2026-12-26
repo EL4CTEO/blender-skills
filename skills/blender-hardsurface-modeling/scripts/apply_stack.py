@@ -33,7 +33,7 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
         solver="EXACT", operation="DIFFERENCE", triangulate=False, apply=False, **_):
     bx.object_mode()
     obs = bx.objects(objects)
-    cut_obs = [bpy.data.objects[n] for n in cutters or []]
+    cut_obs = [bx.resolve_object(n) for n in cutters or []]
     obs = [ob for ob in obs if ob not in cut_obs]
     if not obs or any(ob.type != "MESH" for ob in obs + cut_obs):
         raise ValueError("use mesh cutters and at least one separate target mesh")
@@ -53,7 +53,8 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
             ob.data = ob.data.copy()
         previous = {m.name for m in ob.modifiers}
         _smooth_faces(ob.data)  # harden normals / weighted normals need smooth shading
-        w = width or max(ob.dimensions) * 0.01 / max(max(ob.scale), 1e-6)
+        # dimensions are world-sized; the bevel works in local units under any parent or mirrored scale
+        w = width or max(d / max(abs(s), 1e-6) for d, s in zip(ob.dimensions, ob.matrix_world.to_scale())) * 0.01
         for c in cut_obs:
             b = ob.modifiers.new(f"{PREFIX}Bool_{c.name}", "BOOLEAN")
             b.object, b.operation = c, operation
@@ -85,12 +86,14 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
             t.keep_custom_normals = True
             t.quad_method, t.ngon_method = "BEAUTY", "BEAUTY"
         before = bx.mesh_tris(ob, evaluated=False)
-        after = bx.mesh_tris(ob)
         generated = [m.name for m in ob.modifiers if m.name not in previous]
         ob["_bas_stack_modifiers"] = "\n".join(generated)
         applied = []
+        earlier = [m.name for m in ob.modifiers if m.name in previous and m.show_viewport]
         if apply and ob.data.shape_keys:  # bevel/boolean change topology: shape keys can't survive
             applied.append("SKIPPED: mesh has shape keys (stack left live; apply after baking/removing keys)")
+        elif apply and earlier:  # applying ours first would run them before the artist's modifiers
+            applied.append(f"SKIPPED: apply {earlier} first (they evaluate before this stack, which stays live)")
         elif apply:
             # names first: a modifier struct is freed once applied (reading it after = garbage/crash)
             for name in generated:
@@ -101,7 +104,7 @@ def run(objects=None, preset="midpoly", width=None, segments=None, angle=30.0, c
                     raise RuntimeError(f"{ob.name}: could not apply {name}")
                 applied.append(name)
             del ob["_bas_stack_modifiers"]
-        report[ob.name] = {"bevel_width": round(w, 5), "tris_base": before, "tris_final": after,
+        report[ob.name] = {"bevel_width": round(w, 5), "tris_base": before, "tris_final": bx.mesh_tris(ob),
                            "stack": [m.name for m in ob.modifiers], "applied": applied}
     return {"ok": True, "preset": preset, "objects": report}
 

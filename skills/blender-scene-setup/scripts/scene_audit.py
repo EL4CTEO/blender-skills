@@ -10,7 +10,7 @@ import re
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
@@ -21,12 +21,25 @@ DEFAULT_NAME = re.compile(r"^(Cube|Plane|Sphere|Cylinder|Cone|Torus|Suzanne|Circ
 EPS = 1e-4
 
 
+def _rotated(ob):
+    """Read the channel of the current rotation mode. glTF imports use quaternions."""
+    if ob.rotation_mode == "QUATERNION":
+        q = ob.rotation_quaternion
+    elif ob.rotation_mode == "AXIS_ANGLE":
+        q = Quaternion(ob.rotation_axis_angle[1:], ob.rotation_axis_angle[0])
+    else:
+        return any(abs(v) > EPS for v in ob.rotation_euler)
+    return max(abs(v) for v in q[1:]) > EPS
+
+
 def _apply_rot_scale(ob):
     if (ob.type != "MESH" or ob.data.users > 1 or ob.data.shape_keys or ob.find_armature()
             or ob.animation_data or ob.constraints or ob.library or ob.data.library or ob.modifiers):
         return False
     loc, rot, sca = ob.matrix_basis.decompose()
     ob.data.transform(Matrix.LocRotScale(None, rot, sca))
+    if sca.x * sca.y * sca.z < 0:  # the mirror was flipping the winding back
+        ob.data.flip_normals()
     ob.matrix_basis = Matrix.Translation(loc)
     for c in ob.children:  # keep children in place
         c.matrix_parent_inverse = Matrix.LocRotScale(None, rot, sca) @ c.matrix_parent_inverse
@@ -49,7 +62,7 @@ def run(objects=None, fix=None, **_):
                 issues["unapplied_scale"].append(ob.name)
             if s.x * s.y * s.z < 0:
                 issues["negative_scale"].append(ob.name)
-            if ob.type == "MESH" and any(abs(v) > EPS for v in ob.rotation_euler):
+            if ob.type == "MESH" and _rotated(ob):
                 issues["rotated"].append(ob.name)
         if DEFAULT_NAME.match(ob.name):
             issues["default_names"].append(ob.name)

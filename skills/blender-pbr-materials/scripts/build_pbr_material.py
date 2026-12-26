@@ -254,7 +254,7 @@ def run(name="M_Material", textures=None, preset=None, color=None, objects=None,
             assigned.append(ob.name)
     else:
         mat.use_fake_user = True
-    if bx.owns(previous, "build_pbr_material") and previous.users == 0:
+    if bx.owns(previous, "build_pbr_material") and previous.users == int(previous.use_fake_user):
         bpy.data.materials.remove(previous)
         mat.name = name
     bx.tag(mat, "build_pbr_material")

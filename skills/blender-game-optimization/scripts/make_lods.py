@@ -92,52 +92,57 @@ def run(objects=None, ratios=None, symmetry=False, do_cleanup=False, rename=Fals
                                        or old.name not in bpy.context.scene.objects):
                 raise ValueError(f"{old.name} already exists outside this LOD chain. Rename it before rebuilding")
         plans[base] = src
-    for base, src in plans.items():
-        rec = {}
-        if do_cleanup:
-            if src.data.users > 1:
-                src.data = src.data.copy()
-            rec["cleanup_removed_verts"] = cleanup(src)
-        if rename and not src.name.endswith("_LOD0"):
-            src.name = f"{base}_LOD0"
-        col = None
-        if collection:
-            col = bpy.data.collections.get(collection) or bpy.data.collections.new(collection)
-            if col.name not in bpy.context.scene.collection.children:
-                bpy.context.scene.collection.children.link(col)
-        tris0 = bx.mesh_tris(src)
-        rec["LOD0"] = tris0
-        for i, ratio in enumerate(ratios, start=1):
-            name = f"{base}_LOD{i}"
-            old = bpy.data.objects.get(name)
-            if old:
-                mesh = old.data
-                bpy.data.objects.remove(old, do_unlink=True)
-                if mesh and not mesh.users:
-                    bpy.data.meshes.remove(mesh)
-            lod = src.copy()
-            lod.name = name
-            bx.tag(lod, "make_lods")
-            for c in [col] if col else src.users_collection:
-                c.objects.link(lod)
-            # apply existing modifiers into the copy, then decimate
-            dg = bpy.context.evaluated_depsgraph_get()
-            me = bpy.data.meshes.new_from_object(src.evaluated_get(dg))
-            lod.data = me
-            me.name = name
-            lod.modifiers.clear()
-            d = lod.modifiers.new("Decimate", "DECIMATE")
-            _configure(d, mode, i, ratio, angles[i - 1] if mode == "planar" else None, symmetry)
-            with bpy.context.temp_override(object=lod, active_object=lod, selected_objects=[lod],
-                                           selected_editable_objects=[lod]):
-                if bpy.ops.object.modifier_apply(modifier=d.name) != {"FINISHED"}:
-                    raise RuntimeError(f"Decimate did not apply to {name}")
-            lod.hide_set(True)
-            lod.hide_render = True
-            rec[f"LOD{i}"] = bx.mesh_tris(lod, evaluated=False)
-            if rec[f"LOD{i}"] >= rec[f"LOD{i - 1}"]:
-                skipped.append(f"{name}: no reduction in {mode} mode, identical LOD kept (try another --mode or a larger angle)")
-        out[src.name] = rec
+    with bx.evaluable(sources):
+        for base, src in plans.items():
+            rec = {}
+            if do_cleanup:
+                if src.data.users > 1:
+                    src.data = src.data.copy()
+                rec["cleanup_removed_verts"] = cleanup(src)
+            if rename and not src.name.endswith("_LOD0"):
+                src.name = f"{base}_LOD0"
+            col = None
+            if collection:
+                col = bpy.data.collections.get(collection) or bpy.data.collections.new(collection)
+                if col.name not in bpy.context.scene.collection.children:
+                    bpy.context.scene.collection.children.link(col)
+            tris0 = bx.mesh_tris(src)
+            rec["LOD0"] = tris0
+            for i, ratio in enumerate(ratios, start=1):
+                name = f"{base}_LOD{i}"
+                old = bpy.data.objects.get(name)
+                if old:
+                    mesh = old.data
+                    bpy.data.objects.remove(old, do_unlink=True)
+                    if mesh and not mesh.users:
+                        bpy.data.meshes.remove(mesh)
+                lod = src.copy()
+                lod.name = name
+                bx.tag(lod, "make_lods")
+                for c in [col] if col else src.users_collection:
+                    c.objects.link(lod)
+                # apply existing modifiers into the copy, then decimate
+                dg = bpy.context.evaluated_depsgraph_get()
+                me = bpy.data.meshes.new_from_object(src.evaluated_get(dg))
+                lod.data = me
+                me.name = name
+                lod.modifiers.clear()
+                d = lod.modifiers.new("Decimate", "DECIMATE")
+                _configure(d, mode, i, ratio, angles[i - 1] if mode == "planar" else None, symmetry)
+                with bpy.context.temp_override(object=lod, active_object=lod, selected_objects=[lod],
+                                               selected_editable_objects=[lod]):
+                    if bpy.ops.object.modifier_apply(modifier=d.name) != {"FINISHED"}:
+                        raise RuntimeError(f"Decimate did not apply to {name}")
+                lod.hide_set(True)
+                lod.hide_render = True
+                rec[f"LOD{i}"] = bx.mesh_tris(lod, evaluated=False)
+                if rec[f"LOD{i}"] >= rec[f"LOD{i - 1}"]:
+                    skipped.append(f"{name}: no reduction in {mode} mode, identical LOD kept (try another --mode or a larger angle)")
+            out[src.name] = rec
+            stale = [o.name for o in bpy.context.scene.objects if bx.owns(o, "make_lods")
+                     and re.fullmatch(re.escape(base) + r"_LOD(\d+)", o.name) and int(o.name.rsplit("_LOD", 1)[1]) > len(ratios)]
+            if stale:
+                skipped.append(f"{sorted(stale)} remain from an earlier, longer chain. Delete them if they are not needed")
     return {"ok": True, "mode": mode, "lods": out, "warnings": skipped,
             "screen_size_hint": {"LOD1": 0.5, "LOD2": 0.25, "LOD3": 0.125},
             "note": "check each LOD silhouette (look/review_shots) and UV seams; LOD3+ may need a billboard/imposter"}

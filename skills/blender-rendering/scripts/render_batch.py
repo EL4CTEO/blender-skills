@@ -172,8 +172,8 @@ def run(engine=None, preset="preview", res=None, percent=None, samples=None, out
         images.file_format = fmt
         if fmt in ("OPEN_EXR", "OPEN_EXR_MULTILAYER"):
             images.color_depth, images.exr_codec = "16", "ZIP"
-        elif fmt == "PNG":
-            images.color_mode = "RGBA" if r.film_transparent else "RGB"
+        if not movie:  # the scene may still be set to BW or RGB
+            images.color_mode = "RGBA" if r.film_transparent and fmt != "JPEG" else "RGB"
         if movie:
             r.ffmpeg.format = "MPEG4" if format == "MP4" else "WEBM"
             r.ffmpeg.codec = "H264" if format == "MP4" else "AV1"
@@ -187,7 +187,11 @@ def run(engine=None, preset="preview", res=None, percent=None, samples=None, out
         if movie and any(size % 2 for size in info["res"]):
             raise ValueError("movie output needs even dimensions after applying --percent")
         original = sc.frame_current, sc.frame_subframe, sc.camera
+        # markers bound to a camera would override the requested ones
+        bound = [(m, m.camera) for m in sc.timeline_markers if m.camera] if cameras else []
         try:
+            for marker, _ in bound:
+                marker.camera = None
             for cam, f, path in jobs:
                 if not movie:
                     sc.frame_set(f)
@@ -201,6 +205,8 @@ def run(engine=None, preset="preview", res=None, percent=None, samples=None, out
         finally:
             sc.frame_set(original[0], subframe=original[1])
             sc.camera = original[2]
+            for marker, cam in bound:
+                marker.camera = cam
     info.update({"ok": True, "files": files, "sec_per_image": round(elapsed / (len(fr) * len(cams)), 3)})
     return info
 

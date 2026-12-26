@@ -108,3 +108,53 @@ def test_set_selection_off_fails_instead_of_exporting_everything():
         else:
             raise AssertionError(f"{flag} unexpectedly exported")
         assert not os.path.exists(out), out
+
+
+def _tmp_export(name):
+    from run_all import TMP
+    return str(TMP / name)
+
+
+def test_fbx_collection_export_keeps_curves():
+    curve = bpy.data.curves.new("Pipe", "CURVE")
+    curve.dimensions, curve.bevel_depth = "3D", 0.1
+    spline = curve.splines.new("POLY")
+    spline.points.add(1)
+    spline.points[1].co = (0, 0, 2, 1)
+    col = bpy.data.collections.new("Export")
+    bpy.context.scene.collection.children.link(col)
+    col.objects.link(bpy.data.objects.new("Pipe", curve))
+    r = skill_module("blender-export-pipelines", "export_asset").run(
+        preset="unity", collection="Export", out=_tmp_export("pipe.fbx"))
+    assert r["ok"], r
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=r["files"][0]["file"])
+    assert [o.type for o in bpy.data.objects] == ["MESH"]
+
+
+def test_batch_export_centers_children_of_an_offset_parent():
+    root = bpy.data.objects.new("Row", None)
+    bpy.context.scene.collection.objects.link(root)
+    root.location = (5, 0, 0)
+    desk = fx.cube("Desk", location=(1, 2, 0))
+    desk.parent = root
+    r = skill_module("blender-export-pipelines", "export_asset").run(
+        objects=["Desk"], out=_tmp_export("batch/x.glb"), batch=True)
+    assert tuple(desk.location) == (1, 2, 0)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=r["files"][0]["file"])
+    bpy.context.view_layer.update()
+    assert bpy.data.objects["Desk"].matrix_world.translation.length < 1e-5
+
+
+def test_export_names_the_file_it_writes_and_warns_about_lost_morphs():
+    ob = fx.cube("Face")
+    ob.shape_key_add(name="Basis")
+    ob.shape_key_add(name="Smile")
+    ob.modifiers.new("Bevel", "BEVEL")
+    stale = _tmp_export("noext")
+    with open(stale, "w", encoding="utf-8") as f:
+        f.write("old")
+    r = skill_module("blender-export-pipelines", "export_asset").run(objects=["Face"], out=stale)
+    assert r["ok"] and r["files"][0]["file"].endswith("noext.glb") and "summary" in r["files"][0], r
+    assert any("shape keys" in w for w in r["warnings"]), r

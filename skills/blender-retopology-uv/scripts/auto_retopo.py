@@ -32,8 +32,11 @@ def _apply_all(ob):
 
 def run(objects=None, method="quadriflow", tris=10000, voxel=0.0, symmetry=False, **_):
     bx.object_mode()
+    sources = bx.objects(objects)
+    if not sources or any(o.type != "MESH" or not o.data.polygons for o in sources):
+        raise ValueError("pass one or more meshes with faces")
     out = {}
-    for src in bx.objects(objects):
+    for src in sources:
         low = src.copy()
         low.data = src.data.copy()
         low.name = low.data.name = f"{src.name}_low"
@@ -53,7 +56,7 @@ def run(objects=None, method="quadriflow", tris=10000, voxel=0.0, symmetry=False
             qf = dict(mode="FACES", target_faces=faces, use_mesh_symmetry=symmetry,
                       use_preserve_sharp=True, seed=0)
             orig = low.data.copy()
-            area = sum(p.area for p in low.data.polygons) * max(low.scale) ** 2
+            area = sum(p.area for p in low.data.polygons)  # voxel size is in local units, like the area
             low.data.remesh_voxel_size = voxel or max(math.sqrt(area / max(faces * 4, 1)), 1e-4)
             with _ctx(low):
                 bpy.ops.object.voxel_remesh()

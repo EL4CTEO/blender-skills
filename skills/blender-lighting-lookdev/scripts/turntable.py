@@ -73,7 +73,10 @@ def run(objects=None, rig="studio", hdri=None, hdri_strength=1.0, frames=120, le
         backdrop=False, elevation=15.0, **_):
     bx.object_mode()
     obs = bx.objects(objects, types=("MESH", "CURVE", "FONT", "CURVES", "ARMATURE"))
-    obs = [ob for ob in obs if not bx.owns(ob, "turntable")]
+    if objects:  # a prop is often named by its parent empty: frame what hangs below it
+        obs = [c for ob in obs for c in (ob, *ob.children_recursive)]
+    obs = [ob for ob in dict.fromkeys(obs) if ob.type not in {"EMPTY", "CAMERA", "LIGHT", "LIGHT_PROBE", "SPEAKER"}
+           and not bx.owns(ob, "turntable")]
     if not obs:
         raise ValueError("nothing to frame: pass --objects or add a visible mesh")
     if not 1 <= lens or frames < 1:

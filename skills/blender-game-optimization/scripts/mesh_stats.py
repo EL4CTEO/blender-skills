@@ -59,12 +59,16 @@ def run(objects=None, budget=None, include_extras=False, **_):
     total_tris = total_verts = 0
     is_char = False
     extra_tris = 0
+    counts = {}
+    with bx.evaluable(obs):
+        for ob in obs:
+            eo = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            me = eo.to_mesh()
+            me.calc_loop_triangles()
+            counts[ob] = len(me.loop_triangles), len(me.vertices)
+            eo.to_mesh_clear()
     for ob in obs:
-        eo = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        me = eo.to_mesh()
-        me.calc_loop_triangles()
-        t, v = len(me.loop_triangles), len(me.vertices)
-        eo.to_mesh_clear()
+        t, v = counts[ob]
         r = role(ob)
         counted = include_extras or r == "render"
         if not counted:
@@ -74,9 +78,7 @@ def run(objects=None, budget=None, include_extras=False, **_):
         used = {s.material for s in ob.material_slots if s.material}
         mats |= used
         for m in used:
-            for n in m.node_tree.nodes if m.node_tree else []:
-                if n.type == "TEX_IMAGE" and n.image:
-                    imgs.add(n.image)
+            imgs |= {n.image for n in bx.image_nodes(m.node_tree) if n.image}
         arm = next((m.object for m in ob.modifiers if m.type == "ARMATURE" and m.object), None)
         is_char |= arm is not None
         per[ob.name] = {"role": r, "tris": t, "verts": v, "materials": len(used),

@@ -76,7 +76,7 @@ def run(target=None, at=None, image=None, color=(0.8, 0.8, 0.8), size=0.5, rotat
         raise ValueError("--target and --at are required")
     if size <= 0 or offset <= 0 or subdiv < 1:
         raise ValueError("use a positive size, offset and subdivision count")
-    tgt = bpy.data.objects[target]
+    tgt = bx.resolve_object(target)
     tev = tgt.evaluated_get(bpy.context.evaluated_depsgraph_get())
     ok, loc, nrm, _i = tev.closest_point_on_mesh(tgt.matrix_world.inverted() @ Vector(at))
     if not ok:

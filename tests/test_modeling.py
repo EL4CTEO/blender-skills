@@ -59,3 +59,24 @@ def test_apply_keeps_shape_keys_and_handles_multi_user():
     bpy.context.scene.collection.objects.link(twin)
     r = m.run(objects=["Shared"], apply=True)
     assert not b.modifiers and len(b.data.polygons) > 6 and len(twin.data.polygons) == 6, r
+
+
+def test_bevel_width_ignores_mirrored_and_parent_scale():
+    stack = skill_module("blender-hardsurface-modeling", "apply_stack")
+    mirrored, child = fx.cube("Mirrored"), fx.cube("Child", size=200)
+    mirrored.scale = (-1, -1, -1)
+    parent = bpy.data.objects.new("Root", None)
+    bpy.context.scene.collection.objects.link(parent)
+    parent.scale = (0.01, 0.01, 0.01)
+    child.parent = parent
+    rows = stack.run(objects=["Mirrored", "Child"])["objects"]
+    assert abs(rows["Mirrored"]["bevel_width"] - 0.02) < 1e-4, rows
+    assert abs(rows["Child"]["bevel_width"] - 2) < 1e-3, rows
+
+
+def test_apply_never_reorders_the_stack_before_an_existing_modifier():
+    ob = fx.cube("Half")
+    ob.modifiers.new("Mirror", "MIRROR")
+    row = skill_module("blender-hardsurface-modeling", "apply_stack").run(objects=["Half"], apply=True)["objects"]["Half"]
+    assert "Mirror" in row["applied"][0] and row["applied"][0].startswith("SKIPPED"), row
+    assert row["stack"][0] == "Mirror" and len(row["stack"]) > 1, row

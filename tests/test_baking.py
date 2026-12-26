@@ -94,3 +94,23 @@ def test_ao_ignores_objects_outside_the_bake_set_and_curvature_from_high_has_no_
     # a smooth, coarse high mesh has no Pointiness signal: fall back to the normal-derived map and say so
     assert any("too coarse" in w for w in r["warnings"]) and os.path.exists(r["maps"]["curvature"]), r
     assert os.path.exists(r["maps"]["curvature"]) and "normal" in r["maps"]
+
+
+def test_curvature_bake_restores_shared_materials_and_overwrites_its_file():
+    import tempfile
+    high = fx.uv_sphere("Bolt_A", segs=48, rings=24)
+    mat = bpy.data.materials.new("M_Bolt")
+    high.data.materials.append(mat)
+    twin = high.copy()
+    twin.name = "Bolt_B"
+    bpy.context.scene.collection.objects.link(twin)
+    low = fx.uv_sphere("Bolt_Low", segs=12, rings=6)
+    fx.unwrap(low)
+    bake = skill_module("blender-texture-baking", "bake_maps")
+    with tempfile.TemporaryDirectory() as out:
+        for _ in range(2):
+            r = bake.run(low="Bolt_Low", high=["Bolt_A", "Bolt_B"], maps=["curvature"], res=32, samples=1,
+                         device="CPU", out=out, extrusion=0.2)
+            assert [s.material for ob in (high, twin) for s in ob.material_slots] == [mat, mat]
+        assert sorted(os.listdir(out)) == sorted(os.path.basename(p) for p in r["maps"].values()), os.listdir(out)
+        assert not any(".001" in name for name in os.listdir(out))

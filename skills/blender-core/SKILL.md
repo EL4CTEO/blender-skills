@@ -4,7 +4,7 @@ description: Run bpy in Blender 5.2 LTS or 5.3 via MCP or headless CLI. Inspect 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.2"
+  version: "2.1.3"
 ---
 
 # Blender for agents
@@ -24,7 +24,7 @@ python skills/blender-core/scripts/run_in_blender.py --blend input.blend --tool 
 python skills/blender-core/scripts/run_in_blender.py --tool qa_check -- --help
 ```
 
-`--list` reports installed headless tools. For a partial install, use a sibling tool if present or run the equivalent bpy operation directly. `-- --help` returns JSON options from the real parser, including `choices`, `nargs`, Python keyword `dest` and the value a switch `sets`. `env_report` includes the build, scene, camera, full-frame render size after scaling, pixel aspect, effective fps and units. Filter large inventories with `--match "Hero*" --limit 10`.
+`--list` reports installed headless tools. For a partial install, use a sibling tool if present or run the equivalent bpy operation directly. `-- --help` returns JSON options from the real parser, including `choices`, `nargs`, any non-null `default` and the value a switch `sets`. The `run()` keyword is the flag name with underscores unless `dest` says otherwise. `env_report` includes the build, scene, camera, full-frame render size after scaling, pixel aspect, effective fps and units. Filter large inventories with `--match "Hero*" --limit 10`.
 
 ## Route by deliverable
 

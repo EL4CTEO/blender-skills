@@ -21,11 +21,11 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
 
-def _poses(ob, f, root=None):
+def _poses(ob, f, root=None, world=None):
     bpy.context.scene.frame_set(f)
     if ob.type != "ARMATURE":
         return {"<object>": ob.matrix_world.copy()}
-    pose = {pb.name: pb.matrix.copy() for pb in ob.pose.bones}
+    pose = {pb.name: world @ pb.matrix for pb in ob.pose.bones}  # meters and a true ground plane
     if root in pose:  # remove the root's ground travel from it and its children (they inherit it)
         t = pose[root].translation.copy()
         t.z = 0.0
@@ -49,9 +49,9 @@ def _w(a, b):
 
 
 def _check(ob, f0, f1, tol_deg, tol_m, root):
-    p0, p1 = _poses(ob, f0, root), _poses(ob, f1, root)
-    n0, n1 = _poses(ob, f0 + 1, root), _poses(ob, f1 - 1, root)
-    m0, m1 = _poses(ob, f0 + 2, root), _poses(ob, f1 - 2, root)
+    bpy.context.scene.frame_set(f0)
+    world = ob.matrix_world.copy()  # one object transform for all samples: only the pose is compared
+    p0, p1, n0, n1, m0, m1 = (_poses(ob, f, root, world) for f in (f0, f1, f0 + 1, f1 - 1, f0 + 2, f1 - 2))
     pops, hitch = [], []
     for k in p0:
         r, t = _diff(p0[k], p1[k])
@@ -99,6 +99,8 @@ def run(object=None, action=None, frames=None, tol_deg=0.5, tol_m=0.001, root_mo
 def _inspect(ob, action, frames, tol_deg, tol_m, root_motion, fix):
     ad = ob.animation_data
     if action:
+        if action not in bpy.data.actions:
+            raise ValueError(f"action not found: {action}")
         ob.animation_data_create()
         ob.animation_data.action = bpy.data.actions[action]
         ad = ob.animation_data
@@ -121,7 +123,7 @@ def _inspect(ob, action, frames, tol_deg, tol_m, root_motion, fix):
         cb = anim_utils.action_get_channelbag_for_slot(act, ad.action_slot)
         ground = set()
         if root_motion and ob.type == "ARMATURE":  # local location axes that point along the ground
-            ml = ob.data.bones[root_motion].matrix_local.to_3x3()
+            ml = (ob.matrix_world @ ob.data.bones[root_motion].matrix_local).to_3x3()
             ground = {i for i in range(3) if abs(ml.col[i].normalized().z) < 0.5}
         n = 0
         for fc in cb.fcurves:

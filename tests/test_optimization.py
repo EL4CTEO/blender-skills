@@ -63,3 +63,26 @@ def test_make_lods_planar_dissolves_hard_surface():
     four = skill_module("blender-game-optimization", "make_lods").run(
         objects=["SM_Box_LOD0"], mode="planar", ratios=[0.5, 0.25, 0.125, 0.06])
     assert sorted(k for k in four["lods"]["SM_Box_LOD0"] if k != "LOD0") == ["LOD1", "LOD2", "LOD3", "LOD4"], four
+
+
+def test_viewport_disabled_mesh_is_measured_with_its_modifiers():
+    ob = fx.cube("Dense")
+    ob.modifiers.new("Subd", "SUBSURF").levels = 3
+    ob.hide_viewport = True
+    stats = skill_module("blender-game-optimization", "mesh_stats").run(objects=["Dense"])
+    assert stats["total_tris"] == 768 and ob.hide_viewport, stats
+    assert skill_module("blender-asset-qa", "qa_check").run(objects=["Dense"])["objects"]["Dense"]["tris"] == 768
+    lods = skill_module("blender-game-optimization", "make_lods")
+    assert lods.run(objects=["Dense"])["lods"]["Dense"]["LOD0"] == 768 and ob.hide_viewport
+    assert any("Dense_LOD3" in w for w in lods.run(objects=["Dense"], ratios=[0.5])["warnings"])
+
+
+def test_textures_inside_node_groups_count_toward_the_budget():
+    ob = fx.cube("Grouped")
+    mat = bpy.data.materials.new("M_Grouped")
+    ob.data.materials.append(mat)
+    group = bpy.data.node_groups.new("Layer", "ShaderNodeTree")
+    group.nodes.new("ShaderNodeTexImage").image = bpy.data.images.new("Huge", 8192, 8)
+    mat.node_tree.nodes.new("ShaderNodeGroup").node_tree = group
+    stats = skill_module("blender-game-optimization", "mesh_stats").run(objects=["Grouped"], budget="mobile")
+    assert not stats["pass"] and stats["textures"][0]["name"] == "Huge", stats

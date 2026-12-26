@@ -87,3 +87,12 @@ def test_batch_propagates_check_rejection_and_does_not_save_execution_failures()
     dest = TMP / "batch_failed"
     r = bp.run(inp=str(path), op="script", script=str(module), kwargs={"ok": False}, save_to=str(dest))
     assert not r["ok"] and r["failed"] == [str(path)] and not dest.exists(), r
+
+
+def test_batch_accepts_a_real_file_name_with_brackets():
+    folder = TMP / "in [old]"
+    folder.mkdir(exist_ok=True)
+    fx.cube("SM_Crate")
+    path = str(folder / "crate.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB")
+    assert skill_module("blender-pipeline-automation", "batch_process").gather(path) == [path]

@@ -4,7 +4,7 @@ description: Build or debug Blender Geometry Nodes tools, procedural modifiers, 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.2"
+  version: "2.1.3"
 ---
 
 # Geometry Nodes

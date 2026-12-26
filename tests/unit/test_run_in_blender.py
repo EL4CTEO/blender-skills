@@ -75,6 +75,22 @@ class WslBlenderDetectionTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"HOME": td, "BLENDER_EXE": "~/myblender/blender"}, clear=True):
                 self.assertEqual(run_in_blender.find_blender(), str(exe))
 
+    def test_unusable_blender_exe_never_falls_back_to_another_version(self):
+        with mock.patch.dict(os.environ, {"BLENDER_EXE": "/nope/blender-5.2/blender"}), \
+             mock.patch.object(run_in_blender.shutil, "which", return_value="/usr/bin/blender"):
+            with self.assertRaisesRegex(FileNotFoundError, "BLENDER_EXE"):
+                run_in_blender.find_blender()
+            with mock.patch("sys.argv", ["runner", "--which"]), redirect_stdout(io.StringIO()) as stdout:
+                self.assertEqual(run_in_blender.main(), 2)
+        self.assertIn("/nope/blender-5.2/blender", json.loads(stdout.getvalue())["error"])
+
+    def test_quoted_blender_exe_is_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            exe = Path(td) / "blender"
+            exe.touch()
+            with mock.patch.dict(os.environ, {"BLENDER_EXE": f'"{exe}"'}):
+                self.assertEqual(run_in_blender.find_blender(), str(exe))
+
     def test_native_windows_patterns_cover_steam_and_x86_foundation(self):
         patterns = run_in_blender._native_windows_patterns()
         self.assertIn(r"C:\Program Files (x86)\Blender Foundation\Blender *\blender.exe", patterns)

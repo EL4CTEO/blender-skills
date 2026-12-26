@@ -91,10 +91,18 @@ def test_toon_scene_lighting_eevee():
     assert _bands("BLENDER_EEVEE", "scene") == 3
 
 
-def test_remove_restores_slots_on_unmaterialed_object():
-    fx.cube("Bare")
+def test_remove_leaves_no_outline_slot():
+    ob = fx.cube("Prop")
+    ob.data.materials.append(bpy.data.materials.new("M_Prop"))
     t = skill_module("blender-stylized-npr", "toon_setup")
-    t.run(objects=["Bare"])
-    assert bpy.data.objects["Bare"].material_slots[0].material.name == "NPR_M_Outline"
-    t.run(objects=["Bare"], remove=True)
-    assert len(bpy.data.objects["Bare"].material_slots) == 0 and not bpy.data.objects["Bare"].modifiers
+    t.run(objects=["Prop"])
+    assert [s.material.name for s in ob.material_slots] == ["M_Prop", "NPR_M_Outline"]
+    t.run(objects=["Prop"], remove=True)
+    assert [s.material.name for s in ob.material_slots] == ["M_Prop"] and not ob.modifiers
+    # scenes from 2.1.2 and earlier can hold a bare mesh whose only slot is the outline
+    t.run(objects=["Prop"])
+    ob.active_material_index = 0
+    with bpy.context.temp_override(object=ob, active_object=ob):
+        bpy.ops.object.material_slot_remove()
+    t.run(objects=["Prop"], remove=True)
+    assert len(ob.material_slots) == 0 and not ob.modifiers

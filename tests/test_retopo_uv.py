@@ -100,3 +100,56 @@ def test_decimate_drops_shape_keys_instead_of_failing():
     r = skill_module("blender-retopology-uv", "auto_retopo").run(objects=["Keyed"], method="decimate", tris=500)
     o = r["objects"]["Keyed"]
     assert o["shape_keys_dropped"] and o["tris_after"] <= 550 and s.data.shape_keys, r
+
+
+def test_uv_tools_reach_hidden_faces_and_objects_and_keep_the_selection():
+    shown, hidden, other = fx.cube("Shown"), fx.cube("Hidden"), fx.cube("Other")
+    for face in list(shown.data.polygons)[:3]:
+        face.hide = True
+    hidden.hide_set(True)
+    shown.select_set(False)
+    other.select_set(True)
+    bpy.context.view_layer.objects.active = other
+    skill_module("blender-retopology-uv", "uv_pack").run(objects=["Shown", "Hidden"])
+    qa = skill_module("blender-asset-qa", "qa_check")
+    for ob in (shown, hidden):
+        assert qa.run(objects=[ob.name])["objects"][ob.name]["uv_overlap_pct"] == 0, ob.name
+    assert sum(f.hide for f in shown.data.polygons) == 3 and hidden.hide_get()
+    assert [o.name for o in bpy.context.selected_objects] == ["Other"]
+    density = skill_module("blender-retopology-uv", "texel_density").run(objects=["Hidden"], set=64)
+    assert density["pass"] and hidden.hide_get(), density
+
+
+def test_uv_pack_refuses_an_excluded_collection():
+    ob = fx.cube("Away")
+    col = bpy.data.collections.new("Excluded")
+    bpy.context.scene.collection.children.link(col)
+    col.objects.link(ob)
+    bpy.context.scene.collection.objects.unlink(ob)
+    bpy.context.view_layer.layer_collection.children["Excluded"].exclude = True
+    try:
+        skill_module("blender-retopology-uv", "uv_pack").run(objects=["Away"])
+    except ValueError as exc:
+        assert "Away" in str(exc)
+    else:
+        raise AssertionError("an unreachable object was reported as unwrapped")
+
+
+def test_lightmap_method_keeps_authored_uvs():
+    ob = fx.cube("Trim")
+    fx.unwrap(ob)
+    for loop in ob.data.uv_layers[0].data:
+        loop.uv *= 0.25
+    before = [tuple(loop.uv) for loop in ob.data.uv_layers[0].data]
+    up = skill_module("blender-retopology-uv", "uv_pack")
+    row = up.run(objects=["Trim"], method="lightmap")["objects"]["Trim"]
+    assert row["uv_maps"][-1] == "UVMap_Lightmap" and ob.data.uv_layers.active_index == 0
+    assert [tuple(loop.uv) for loop in ob.data.uv_layers[0].data] == before
+
+
+def test_retopo_density_does_not_depend_on_object_scale():
+    ob = fx.uv_sphere("Ball")
+    ob.scale = (20, 20, 20)
+    row = skill_module("blender-retopology-uv", "auto_retopo").run(objects=["Ball"], tris=1000)["objects"]["Ball"]
+    low = bpy.data.objects[row["low"]]
+    assert low.data.remesh_voxel_size < 0.2 and 600 < row["tris_after"] < 1400, row

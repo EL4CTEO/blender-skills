@@ -68,7 +68,9 @@ def test_all_headless_tools_describe_their_actual_arguments_without_running():
         params = inspect.signature(ns["run"]).parameters
         opts = rows[0]["options"]
         for flag, option in opts.items():
-            assert option["dest"] in params or flag == "--save", (path, flag, option)
+            keyword = option.get("dest", flag.lstrip("-").replace("-", "_"))
+            assert keyword in params or flag == "--save", (path, flag, option)
+            assert "default" not in option or option["default"] is not None, (path, flag)
         if name == "qa_check":
             assert opts["--no-uv"]["sets"] is False and opts["--no-uv"]["dest"] == "uv"
             assert "print" in opts["--profile"]["choices"]

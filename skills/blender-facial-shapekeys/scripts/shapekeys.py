@@ -14,6 +14,7 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils.kdtree import KDTree
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
@@ -55,10 +56,21 @@ def _get(kbs, name):
     return kb
 
 
+def _unmatched(basis_key, key):
+    """(moved vertices without a mirrored partner, moved vertices). Blender skips the former silently."""
+    basis = _co(basis_key)
+    moved = np.flatnonzero(np.linalg.norm(_co(key) - basis, axis=1) > 1e-6)
+    tree = KDTree(len(basis))
+    for i, co in enumerate(basis):
+        tree.insert(co, i)
+    tree.balance()
+    return sum(tree.find(basis[i] * (-1, 1, 1))[2] > 1e-4 for i in moved), len(moved)
+
+
 def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=None, falloff=0.02,
         style="arkit", **_):
     bx.object_mode()
-    ob = bpy.data.objects[mesh]
+    ob = bx.resolve_object(mesh)
     if ob.type != "MESH":
         raise ValueError(f"{mesh} is not a mesh")
     if not ob.data.shape_keys and not any((create, split, mirror, drivers)):
@@ -91,6 +103,9 @@ def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=N
             if "Right" in mirror else mirror.replace(".L", ".R") if ".L" in mirror else mirror.replace(".R", ".L")
         if target == mirror:
             raise ValueError("key name has no Left/Right/.L/.R side")
+        unmatched, moved = _unmatched(kbs[0], src)
+        if moved and unmatched == moved:
+            raise ValueError(f"{mesh}: no vertex of {mirror} has a partner across X=0. Symmetrize the basis first")
         previous = ob.active_shape_key_index
         new = kbs.get(target)
         if new is None:
@@ -106,6 +121,8 @@ def run(mesh=None, create=None, split=None, mirror=None, report=False, drivers=N
         finally:
             ob.active_shape_key_index = previous
         out["mirrored"] = {"from": mirror, "to": target, "op": list(res)}
+        if unmatched:
+            out["warnings"] = [f"{unmatched} of {moved} moved vertices have no partner across X=0 and were not mirrored"]
     if drivers:
         ctrl = bpy.data.objects.get(drivers) or bpy.data.objects.new(drivers, None)
         if ctrl.name not in bpy.context.scene.objects:

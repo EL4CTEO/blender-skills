@@ -48,5 +48,5 @@ These Agent Skills support Blender 5.2 LTS and 5.3. Prefer 5.3.1 for 5.3 project
 - Keep SKILL.md bodies near or below 2,500 tokens and descriptions at most 400 characters. Add routing prompts, update the catalogs here and in blender-core, and keep the README counts current. Include executable examples, meaningful verification and failure recovery.
 - Verify API claims on a running Blender 5.3 build. Keep 5.2 LTS working with explicit feature checks. Track patch-specific behavior separately from API changes.
 - Run `python tools/validate_skills.py --strict`, `python tools/sync_shared.py --check`, `python tools/trigger_check.py`, `python -m unittest discover -s tests/unit` and `node --test cli/blender-skills.test.js`.
-- Run `python tools/run_tests.py [filter]` with `BLENDER_EXE` set for each target build. Use `BAS_SKIP_GPU=1` only without a graphics context. Include tests that fail on broken inputs, and check unrelated users, shared data and repeated runs.
+- Run `python tools/run_tests.py [filter] [--jobs 3]` with `BLENDER_EXE` set for each target build. Use `BAS_SKIP_GPU=1` only without a graphics context. Include tests that fail on broken inputs, and check unrelated users, shared data and repeated runs.
 - Run `python tools/smoke_agent.py` to test the packaged skills in a temporary project. This requires local Node.js, npm and Blender.

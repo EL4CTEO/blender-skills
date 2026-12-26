@@ -14,6 +14,7 @@ import random
 import sys
 
 import bpy
+from bpy_extras import anim_utils
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -143,11 +144,18 @@ def run(flashes=2, frames=None, strokes=3, at=None, distance=300.0, height=450.0
         if sky and w and w.node_tree:
             bg = bx.node(w.node_tree, "BACKGROUND")
             if bg is not None and not bg.inputs["Strength"].is_linked:
-                s0 = bg.inputs["Strength"].default_value
+                sock = bg.inputs["Strength"]
+                ad = w.node_tree.animation_data
+                bag = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot) if ad and ad.action else None
+                old = bag.fcurves.find(sock.path_from_id("default_value")) if bag else None
+                if old and "_bas_storm_strength" in w:  # replace the previous flash and its base value
+                    bag.fcurves.remove(old)
+                    sock.default_value = w["_bas_storm_strength"]
+                s0 = w["_bas_storm_strength"] = sock.default_value
                 for f, v in env.items():
-                    bg.inputs["Strength"].default_value = s0 * (1 + 3 * v * strength)
-                    bg.inputs["Strength"].keyframe_insert("default_value", frame=f)
-                bg.inputs["Strength"].default_value = s0
+                    sock.default_value = s0 * (1 + 3 * v * strength)
+                    sock.keyframe_insert("default_value", frame=f)
+                sock.default_value = s0
                 res["sky_flash"] = w.name
     finally:
         prefs.keyframe_new_interpolation_type = keep

@@ -192,7 +192,7 @@ def run(file=None, object=None, header_only=False, max_points=None, min_opacity=
             raise ValueError(f"check point count, --max-points and Gaussian fields: {header}")
     if not native:
         raise RuntimeError("native Gaussian splats require Blender 5.3+. Use --file with --header-only on 5.2")
-    ob = _import(path) if file else bpy.data.objects[object]
+    ob = _import(path) if file else bx.resolve_object(object)
     if max_points is not None and ob.type == "POINTCLOUD" and len(ob.data.points) > max_points:
         raise ValueError(f"{ob.name} exceeds --max-points {max_points}")
     stats, keep = _audit(ob, min_opacity, max_scale, bounds)

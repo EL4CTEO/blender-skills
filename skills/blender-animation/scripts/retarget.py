@@ -162,12 +162,17 @@ def run(source=None, target=None, map="auto", frames=None, in_place=False, name=
             a = (got @ t_rest_w[b.name].inverted()).rotation_difference(sw @ s_rest_w[s].inverted()).angle
             err = max(err, math.degrees(min(a, 2 * math.pi - a)))  # q and -q are the same rotation
     name = name or (act_src.name if act_src else "Retarget")
+    previous = bpy.data.actions.get(f"{tgt.name}|{name}")
     act = bpy.data.actions.new(f"{tgt.name}|{name}")
     act.use_fake_user = True
     tgt.animation_data_create()
     tgt.animation_data.action = act
     slot = tgt.animation_data.action_slot or act.slots.new(id_type="OBJECT", name=tgt.name)
     tgt.animation_data.action_slot = slot
+    if bx.owns(previous, "retarget") and previous.users == int(previous.use_fake_user):  # re-run, not in the NLA
+        bpy.data.actions.remove(previous)
+        act.name = f"{tgt.name}|{name}"
+    bx.tag(act, "retarget")
     cb = anim_utils.action_ensure_channelbag_for_slot(act, slot)
 
     def write(path, idx, group, pts):

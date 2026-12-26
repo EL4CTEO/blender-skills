@@ -66,6 +66,8 @@ def describe(types):
 
 def _sock(nodes, ref, outputs):
     name, _, key = ref.partition(".")
+    if name not in nodes:
+        raise ValueError(f"unknown node {name!r} in spec, defined: {sorted(nodes)}")
     n = nodes[name]
     coll = n.outputs if outputs else n.inputs
     if key.isdigit():
@@ -202,7 +204,7 @@ def build(spec, apply_to=None, values=None):
     old = storage.get(name)
     if old and not bx.owns(old, "gn_builder"):
         raise ValueError(f"{name!r} is an existing artist datablock. Give the spec a new name")
-    target = bpy.data.objects[apply_to] if apply_to else None
+    target = bx.resolve_object(apply_to) if apply_to else None
     if material:
         candidate = old.copy() if old and not spec.get("clear", True) else storage.new(name)
         nt = candidate.node_tree
@@ -249,14 +251,14 @@ def run(spec=None, apply_to=None, set=None, describe_types=None):  # noqa: A002
             spec = json.load(f)
     if set and not apply_to:
         raise ValueError("--set needs --apply OBJECT")
-    values = dict(kv.split("=", 1) for kv in set or [])
+    values = dict(bx.key_values(set))
     nt = build(spec, apply_to, values)
     res = {"ok": True, "tree": nt.name, "nodes": len(nt.nodes), "links": len(nt.links)}
     warn = []
     if bpy.app.version == (5, 3, 0) and any(n.bl_idname == "GeometryNodeImageTexture" for n in nt.nodes):
         warn.append("Blender 5.3.0 can sample sRGB as raw data (#166995). Recheck this graph on 5.3.1")
     if apply_to:
-        ob = bpy.data.objects[apply_to]
+        ob = bx.resolve_object(apply_to)
         mod = next(m for m in ob.modifiers if m.type == "NODES" and m.node_group == nt)
         bpy.context.view_layer.update()
         eo = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())

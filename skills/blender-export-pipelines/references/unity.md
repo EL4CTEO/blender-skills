@@ -22,6 +22,6 @@
 - Build the packed maps in Blender (`blender-texture-baking` → numpy channel pack) or in Unity with a packing tool.
 
 ## Other
-- Lightmap UV2: ship one (`uv_pack.py --lightmap`) or tick "Generate Lightmap UVs".
+- Lightmap UV2: ship one (`uv_pack --method lightmap`) or tick "Generate Lightmap UVs".
 - LOD: name meshes `X_LOD0/1/2`. Unity auto-creates a LOD Group from the suffixes.
 - glTF in Unity needs a package (glTFast). FBX remains the default.

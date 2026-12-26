@@ -95,12 +95,16 @@ def cleanup(ob, limit=4, clean=0.01):
 
 def run(armature=None, meshes=None, method="auto", limit=4, clean=0.01, **_):
     bx.object_mode()
-    arm = bpy.data.objects[armature]
+    arm = bx.resolve_object(armature)
     obs = bx.objects(meshes)
     if arm.type != "ARMATURE" or not obs or any(ob.type != "MESH" for ob in obs):
         raise ValueError("specify an armature and at least one mesh")
     if limit < 1 or not 0 <= clean < 1:
         raise ValueError("use a positive influence limit and a clean threshold in [0,1)")
+    layer = bpy.context.view_layer
+    hidden = [o.name for o in obs if layer.objects.get(o.name) != o or not o.visible_get()]
+    if hidden:  # parenting skips them silently; stop before the old binding is removed
+        raise ValueError(f"show these meshes in the active view layer before binding: {hidden}")
     deform = {b.name for b in arm.data.bones if b.use_deform}
     for ob in obs:  # clean slate: remove previous armature mods / parent
         for m in [m for m in ob.modifiers if m.type == "ARMATURE"]:

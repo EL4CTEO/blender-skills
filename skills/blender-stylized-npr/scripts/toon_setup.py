@@ -334,6 +334,7 @@ def run(objects=None, bands=2, shadow_tint=(0.6, 0.55, 0.75), threshold=0.0, sof
             bx.remove_attribute(o.data, NORMAL_ATTR)
         if KEY in sc and not any(s.material and KEY in s.material for o in sc.objects for s in o.material_slots):
             sc.view_settings.view_transform = sc[KEY]
+            sc.view_settings.look = sc.pop(KEY + "_look", "None")
             del sc[KEY]
         if line_art:
             bx.clear_generated(LINEART)
@@ -347,6 +348,7 @@ def run(objects=None, bands=2, shadow_tint=(0.6, 0.55, 0.75), threshold=0.0, sof
     done = [m.name for m in mats if _apply_mat(m, ng, vals, sun)]
     if KEY not in sc:
         sc[KEY] = sc.view_settings.view_transform
+        sc[KEY + "_look"] = sc.view_settings.look  # changing the transform resets it
     sc.view_settings.view_transform = "Standard"
     res = {"ok": True, "objects": [o.name for o in obs], "materials": sorted(done), "lighting": lighting,
            "view_transform": "Standard"}
@@ -360,6 +362,8 @@ def run(objects=None, bands=2, shadow_tint=(0.6, 0.55, 0.75), threshold=0.0, sof
     if outline > 0:
         omat = _outline_material(outline_color)
         for o in obs:
+            if o.name in no_mat:
+                continue  # the outline would land in slot 0 and cover the surface
             idx = next((i for i, m in enumerate(o.data.materials) if bx.owns(m, OUTLINE_MAT)), -1)
             if idx < 0:
                 o.data.materials.append(omat)

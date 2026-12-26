@@ -138,11 +138,11 @@ python tools/validate_skills.py --strict
 python tools/trigger_check.py
 python -m unittest discover -s tests/unit
 node --test cli/blender-skills.test.js
-python tools/run_tests.py
+python tools/run_tests.py --jobs 3
 python tools/smoke_agent.py
 ```
 
-The routing test is a lexical regression check. The Blender suite executes real scenes and validates CLI examples against both argument parsers. The smoke test uses a local package in a temporary project and checks a saved scene, a rendered PNG and a re-imported GLB. Set `BAS_SKIP_GPU=1` on machines without a graphics context.
+The routing test is a lexical regression check. The Blender suite executes real scenes and validates CLI examples against both argument parsers. The smoke test uses a local package in a temporary project and checks a saved scene, a rendered PNG and a re-imported GLB. `--jobs` runs test files in parallel at about 0.5 GB of memory each. Set `BAS_SKIP_GPU=1` on machines without a graphics context.
 
 ## Star History
 
