@@ -106,7 +106,7 @@ def _pointiness_override(objs, gain=4.0):
                 s.material = mat
 
     def restore():
-        for ob, mats in saved:
+        for ob, mats in reversed(saved):  # objects sharing a mesh: the first record holds the originals
             if mats is None:
                 ob.data.materials.clear()
             else:
@@ -168,6 +168,18 @@ def _isolated(keep, hide_from_rays=()):
             o.visible_shadow, o.visible_diffuse, o.visible_glossy, o.visible_transmission = flags
 
 
+def _write(img, stem, out_dir, suffix=".png", fmt="PNG"):
+    """Save under the intended name. A second bake in one session gets a .001 datablock, not a new file."""
+    path = os.path.join(out_dir, stem + suffix)
+    img.filepath_raw, img.file_format = path, fmt
+    img.save()
+    for other in bpy.data.images:
+        if (other != img and other.source == "FILE" and not other.packed_file and other.filepath
+                and os.path.abspath(bpy.path.abspath(other.filepath, library=other.library)) == os.path.abspath(path)):
+            other.reload()
+    return path
+
+
 def _blur(x, r):
     for axis in (0, 1):
         x = sum(np.roll(x, k, axis=axis) for k in range(-r, r + 1)) / (2 * r + 1)
@@ -200,8 +212,8 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
     bx.object_mode()
     if not low:
         raise ValueError("--low is required")
-    lo = bpy.data.objects[low]
-    his = [bpy.data.objects[h] for h in (high or [])]
+    lo = bx.resolve_object(low)
+    his = [bx.resolve_object(h) for h in (high or [])]
     if lo in his or any(ob.type != "MESH" for ob in [lo, *his]):
         raise ValueError("use distinct high and low mesh objects")
     if res < 1 or samples < 1 or margin_px < 0:
@@ -236,7 +248,7 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
         bake.max_ray_distance = ext * 2 if his else 0.0
         bake.use_cage = bool(cage)
         if cage:
-            bake.cage_object = bpy.data.objects[cage]
+            bake.cage_object = bx.resolve_object(cage)
         bake.normal_space = "TANGENT"
         bake.normal_r, bake.normal_g, bake.normal_b = "POS_X", ("NEG_Y" if directx else "POS_Y"), "POS_Z"
         bake.target = "IMAGE_TEXTURES"
@@ -248,6 +260,10 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
         bx.select_only(his + [lo], active=lo)
         if any(not ob.select_get() for ob in [lo, *his]):
             raise ValueError("one or more bake targets cannot be selected in this view layer")
+        plain = sorted(m.name for m in src_mats if not bx.node(m.node_tree, "BSDF_PRINCIPLED"))
+        unread = [k for k in maps if k in OVERRIDE]
+        if plain and unread:
+            warnings.append(f"{plain} have no Principled BSDF at material level: {unread} bake as a constant there")
         results, images = {}, {}
         isolated, fallback = set(), set()
         for key in maps:
@@ -304,19 +320,13 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
                                     "normal-derived curvature instead. Subdivide the high mesh for cleaner edges.")
                     continue
             suffix, fmt = (".exr", "OPEN_EXR") if key == "position" else (".png", "PNG")
-            path = os.path.join(out_dir, f"{img.name}{suffix}")
-            img.filepath_raw, img.file_format = path, fmt
-            img.save()
             images[key] = img
-            results[key] = path
+            results[key] = _write(img, f"T_{name}_{SUFFIX[key]}", out_dir, suffix, fmt)
         if "curvature" in maps and (not his or "curvature" in fallback):
             img = bpy.data.images.new(f"T_{name}_CURV", res, res, alpha=False, is_data=True)
             img.colorspace_settings.name = "Non-Color"
             img.pixels.foreach_set(_curvature_from_normal(images["normal"], res, directx=directx))
-            path = os.path.join(out_dir, f"{img.name}.png")
-            img.filepath_raw, img.file_format = path, "PNG"
-            img.save()
-            results["curvature"] = path
+            results["curvature"] = _write(img, f"T_{name}_CURV", out_dir)
         if pack_orm:
             chans = []
             for k, default in (("ao", 1.0), ("roughness", 0.5), ("metallic", 0.0)):
@@ -330,10 +340,7 @@ def run(low=None, high=None, maps=None, res=2048, samples=64, margin_px=16, extr
             img = bpy.data.images.new(f"T_{name}_ORM", res, res, alpha=False, is_data=True)
             img.colorspace_settings.name = "Non-Color"
             img.pixels.foreach_set(orm)
-            path = os.path.join(out_dir, f"{img.name}.png")
-            img.filepath_raw, img.file_format = path, "PNG"
-            img.save()
-            results["orm"] = path
+            results["orm"] = _write(img, f"T_{name}_ORM", out_dir)
     rep = {"ok": True, "device": backend, "extrusion": round(ext, 5), "res": res,
            "maps": {k: bpy.path.relpath(v) if bpy.data.filepath else v for k, v in results.items()}}
     if isolated:

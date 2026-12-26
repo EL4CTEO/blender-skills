@@ -57,6 +57,8 @@ def _fix(ob, pivot):
     me = ob.data
     loc, rot, scl = ob.matrix_world.decompose()
     me.transform(Matrix.LocRotScale(None, rot, scl))
+    if scl.x * scl.y * scl.z < 0:  # the mirror was flipping the winding back
+        me.flip_normals()
     ob.matrix_world = Matrix.Translation(loc)
     co = np.empty(len(me.vertices) * 3, np.float32)
     me.vertices.foreach_get("co", co)

@@ -124,7 +124,12 @@ foreach ($a in $Agent) {
         }
         if (-not $Uninstall) {
             if ($Link) { New-Item -ItemType Junction -Path $target -Target $s.FullName | Out-Null }
-            else { Copy-Item -LiteralPath $s.FullName -Destination $target -Recurse -Exclude "__pycache__", "*.pyc" }
+            else {
+                Copy-Item -LiteralPath $s.FullName -Destination $target -Recurse -Exclude "__pycache__", "*.pyc"
+                # -Exclude skips the cached files but still creates their empty folders.
+                Get-ChildItem -LiteralPath $target -Directory -Recurse -Filter "__pycache__" |
+                    Remove-Item -Recurse -Force
+            }
         }
         $n++
     }

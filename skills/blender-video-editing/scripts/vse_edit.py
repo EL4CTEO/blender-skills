@@ -113,11 +113,15 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
     for nm in [s.name for s in sed.strips]:  # removing a clip also removes its crossfade
         if nm in sed.strips:
             sed.strips.remove(sed.strips[nm])
-    placed, start, prev, last_overlap = [], 1, None, 0
+    placed, start, prev, last_overlap, warnings = [], 1, None, 0, []
     for i, c in enumerate(clips):
         ch = 1 + i % 2
         st, snd = _add_clip(sed, c, ch, start, fps, still_seconds)
         info = {"name": st.name, "start": st.left_handle, "end": st.right_handle}
+        if st.type == "MOVIE" and st.fps and abs(st.fps - fps) > 0.05:
+            info["source_fps"] = round(st.fps, 3)
+            warnings.append(f"{st.name} is {st.fps:g} fps in a {fps} fps edit: picture and sound drift apart. "
+                            "Match --fps or convert the clip first")
         if prev is not None and crossfade > 0:
             # Do not let two dissolves overlap on a short intermediate clip.
             xf = max(0, min(crossfade, prev.right_handle - prev.left_handle - last_overlap - 1,
@@ -153,6 +157,8 @@ def run(clips=None, fps=30, resolution=(1920, 1080), crossfade=12, still_seconds
         a.volume = 1.0
     res = {"ok": True, "scene": sc.name, "clips": placed, "frame_end": end, "fps": int(fps),
            "duration_s": round(end / fps, 3), "strips": len(sed.strips)}
+    if warnings:
+        res["warnings"] = warnings
     ws = getattr(bpy.context, "workspace", None)
     if ws is not None and hasattr(ws, "sequencer_scene"):
         ws.sequencer_scene = sc  # 5.0+: the VSE shows the workspace's sequencer scene

@@ -1,7 +1,7 @@
 """In-Blender test runner. Discovers tests/test_*.py, runs each test_* on a fresh empty scene.
 
-Usage: blender -b --factory-startup --python-exit-code 1 -P tests/run_all.py -- [name-filter]
-       (or: python tools/run_tests.py [name-filter])
+Usage: blender -b --factory-startup --python-exit-code 1 -P tests/run_all.py -- [name-filter [test-file-stem]]
+       (or: python tools/run_tests.py [name-filter] [--jobs N])
 """
 import importlib.util
 import os
@@ -48,9 +48,10 @@ def requires_gpu():
 
 def main():
     print(f"TESTING Blender {bpy.app.version_string} ({bpy.app.build_hash.decode()})", flush=True)
-    flt = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv and sys.argv[-1] != "--" else ""
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    flt, only = (args + ["", ""])[:2]
     passed, failed, skipped = 0, [], 0
-    for f in sorted(HERE.glob("test_*.py")):
+    for f in sorted(HERE.glob(f"{only or 'test_*'}.py")):
         spec = importlib.util.spec_from_file_location(f.stem, f)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -72,7 +73,7 @@ def main():
                 failed.append(full)
                 print(f"FAIL {full}\n{traceback.format_exc(limit=4)}")
     print(f"\n{passed} passed, {len(failed)} failed, {skipped} skipped")
-    if not (passed or skipped or failed):
+    if not (passed or skipped or failed) and not only:  # a shard may hold no match
         print(f"FAIL no tests matched {flt!r}", flush=True)
         sys.exit(1)
     if failed:

@@ -213,7 +213,9 @@ def check_mark_parity(errs):
 
 def main():
     errs, warns, rows = [], [], []
-    skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
+    # Git leaves __pycache__ behind when a skill is renamed. Only real content makes a skill folder.
+    skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir()
+                    and any(f.is_file() and "__pycache__" not in f.parts for f in p.rglob("*")))
     for d in skills:
         rows.append((d.name, check_skill(d, errs, warns)))
     check_catalog(skills, errs)

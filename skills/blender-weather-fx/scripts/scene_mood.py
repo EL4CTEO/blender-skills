@@ -346,6 +346,8 @@ def run(time=None, mood="none", elevation=None, heading=None, overcast=None, fog
                      moon_elevation=moon_elevation, city_glow=city_glow, stars=stars).items():
         if v is not None:
             p[k] = tuple(v) if isinstance(v, list) else v
+    if time is not None and elevation is None:
+        p["elevation"] = None  # an explicit time beats the mood's sun angle
     p["overcast"] = max(0.0, min(1.0, md.get("overcast", 0.0) if overcast is None else overcast))
     if (p["fog_visibility"] is not None and p["fog_visibility"] < 0) or p["fog_height"] < 0:
         raise ValueError("fog visibility and falloff height cannot be negative")

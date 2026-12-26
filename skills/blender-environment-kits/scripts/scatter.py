@@ -149,7 +149,9 @@ def run(target=None, collection=None, density=0.1, min_distance=1.0, max_slope=3
     bx.object_mode()
     if not target or not collection:
         raise ValueError("--target and --collection are required")
-    tgt, coll = bpy.data.objects[target], bpy.data.collections[collection]
+    tgt, coll = bx.resolve_object(target), bpy.data.collections.get(collection)
+    if coll is None:
+        raise ValueError(f"collection not found: {collection}")
     if tgt.type != "MESH" or tgt.name not in bpy.context.view_layer.objects or tgt.library:
         raise ValueError("the target must be an editable mesh in the active view layer")
     unit = bpy.context.scene.unit_settings.scale_length

@@ -30,10 +30,10 @@ HUMANOID = {
     "LeftLowerLeg": r"(shin|calf|^leg|lowerleg|lower_leg)[._]?l|left.?(lower)?leg$",
     "LeftFoot": r"foot[._]?l|left.?foot", "RightUpperLeg": r"(thigh|upleg|upperleg|upper_leg)[._]?r|right.?(up|upper).?leg",
     "RightLowerLeg": r"(shin|calf|lowerleg|lower_leg)[._]?r|right.?(lower)?leg$",
-    "RightFoot": r"foot[._]?r|right.?foot", "LeftUpperArm": r"(upper_?arm|upperarm|^arm)[._]?l|left.?arm",
-    "LeftLowerArm": r"(forearm|lowerarm|lower_arm)[._]?l|left.?fore.?arm", "LeftHand": r"hand[._]?l|left.?hand",
-    "RightUpperArm": r"(upper_?arm|upperarm|^arm)[._]?r|right.?arm",
-    "RightLowerArm": r"(forearm|lowerarm|lower_arm)[._]?r|right.?fore.?arm", "RightHand": r"hand[._]?r|right.?hand",
+    "RightFoot": r"foot[._]?r|right.?foot", "LeftUpperArm": r"(upper_?arm|upperarm|^arm)[._]?l|left.?(upper.?)?arm",
+    "LeftLowerArm": r"(forearm|lowerarm|lower_arm)[._]?l|left.?(fore|lower).?arm", "LeftHand": r"hand[._]?l|left.?hand",
+    "RightUpperArm": r"(upper_?arm|upperarm|^arm)[._]?r|right.?(upper.?)?arm",
+    "RightLowerArm": r"(forearm|lowerarm|lower_arm)[._]?r|right.?(fore|lower).?arm", "RightHand": r"hand[._]?r|right.?hand",
 }
 UE = ["root", "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "clavicle_l", "upperarm_l",
       "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l",
@@ -41,12 +41,10 @@ UE = ["root", "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "
 
 
 def _mirror(name):
-    for a, b in ((".L", ".R"), ("_L", "_R"), (".l", ".r"), ("_l", "_r"), ("Left", "Right"), ("left", "right")):
-        if a in name:
-            return name.replace(a, b)
-        if b in name:
-            return name.replace(b, a)
-    return None
+    """Swap Left/Right anywhere, but L/R only as a separate token (upper_leg_r, ik_foot_root)."""
+    swap = {"Left": "Right", "Right": "Left", "left": "right", "right": "left", "L": "R", "R": "L", "l": "r", "r": "l"}
+    out, n = re.subn(r"Left|Right|left|right|(?<=[._])[LRlr](?=$|[._])", lambda m: swap[m.group()], name, count=1)
+    return out if n else None
 
 
 def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
@@ -56,8 +54,8 @@ def run(armature=None, meshes=None, profile="game", fix=False, limit=4, **_):
         raise ValueError(f"{armature} must be an armature")
     bones = arm.data.bones
     errors, warnings = [], []
-    if any(abs(s - 1) > 1e-4 for s in arm.scale) or any(abs(r) > 1e-4 for r in arm.rotation_euler):
-        errors.append(f"armature object transform not applied (scale {tuple(arm.scale)}, rot {tuple(arm.rotation_euler)})")
+    if any(abs(s - 1) > 1e-4 for s in arm.scale) or abs(arm.matrix_basis.to_quaternion().normalized().w) < 1 - 1e-7:
+        errors.append(f"armature object transform not applied (scale {tuple(arm.scale)}, rot {tuple(arm.matrix_basis.to_euler())})")
     roots = [b for b in bones if b.parent is None]
     deform = [b for b in bones if b.use_deform]
     if len([b for b in roots if b.use_deform or b.children]) > 1:

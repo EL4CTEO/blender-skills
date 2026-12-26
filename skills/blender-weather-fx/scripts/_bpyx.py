@@ -64,12 +64,17 @@ class SkillParser(argparse.ArgumentParser):
         self.exit(2)
 
     def describe(self):
-        """Expose the actual CLI and run() keyword names, including renamed flags."""
+        """Expose the actual CLI. To save tokens, `dest` appears only when the run() keyword differs from
+        the flag (--game-skeleton -> game_skel) and `default` only when there is one."""
         options = {}
         for action in self._actions:
             if action.dest == "help":
                 continue
-            entry = {"dest": action.dest, "default": action.default}
+            entry = {}
+            if action.dest != action.option_strings[0].lstrip("-").replace("-", "_"):
+                entry["dest"] = action.dest
+            if action.default is not None:
+                entry["default"] = action.default
             if action.nargs == 0:
                 entry["sets"] = action.const
             else:
@@ -155,6 +160,30 @@ def resolve_object(name):
         return bpy.data.objects[name]
     except KeyError:
         raise KeyError(f"object not found: {name}") from None
+
+
+def key_values(items):
+    """Split repeated key=value flags."""
+    pairs = []
+    for item in items or []:
+        key, sep, value = item.partition("=")
+        if not sep or not key.strip():
+            raise ValueError(f"expected key=value, got {item!r}")
+        pairs.append((key.strip(), value))
+    return pairs
+
+
+def image_nodes(tree, _seen=None):
+    """Image Texture nodes of a material tree, including those inside node groups."""
+    seen = _seen if _seen is not None else set()
+    if tree is None or tree in seen:
+        return
+    seen.add(tree)
+    for n in tree.nodes:
+        if n.type == "TEX_IMAGE":
+            yield n
+        elif n.type == "GROUP":
+            yield from image_nodes(n.node_tree, seen)
 
 
 def tag(block, tool):
@@ -330,6 +359,52 @@ def keep_selection():
     finally:
         select_only(selected, active)
         layer.objects.active = active
+
+
+@contextlib.contextmanager
+def evaluable(objs):
+    """Let viewport-disabled objects evaluate. Otherwise Blender returns their raw mesh without modifiers."""
+    disabled = [o for o in objs if o.hide_viewport]
+    try:
+        for o in disabled:
+            o.hide_viewport = False
+        bpy.context.view_layer.update()
+        active = {o.original for o in bpy.context.evaluated_depsgraph_get().objects}
+        raw = [o.name for o in objs if o not in active
+               and (o.modifiers or getattr(o.data, "shape_keys", None))]
+        if raw:
+            raise ValueError(f"modifiers cannot be evaluated on {raw}: enable their collection in the active view layer")
+        yield
+    finally:
+        for o in disabled:
+            o.hide_viewport = True
+
+
+@contextlib.contextmanager
+def editable_faces(objs):
+    """Select meshes for Edit Mode operators, which silently skip hidden objects and hidden faces."""
+    object_mode()
+    layer = bpy.context.view_layer
+    with keep_selection(), revealed(objs):
+        missing = [o.name for o in objs if layer.objects.get(o.name) != o or not o.visible_get()]
+        if missing:
+            raise ValueError(f"cannot edit {missing}: enable their collection in the active view layer")
+        select_only(objs)
+        hidden = []
+        for me in {o.data for o in objs}:
+            for part in (me.vertices, me.edges, me.polygons):
+                flags = [False] * len(part)
+                part.foreach_get("hide", flags)
+                if any(flags):
+                    hidden.append((me, part, flags))
+                    part.foreach_set("hide", [False] * len(part))
+        try:
+            yield
+        finally:
+            object_mode()
+            for me, part, flags in hidden:
+                part.foreach_set("hide", flags)
+                me.update()
 
 
 @contextlib.contextmanager

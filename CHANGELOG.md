@@ -1,5 +1,45 @@
 # Changelog
 
+## [2.1.3] - 2026-12-26
+
+### Runner and installers
+
+- User installs honor `CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` (#62).
+- An invalid `BLENDER_EXE` is an error. The runner used to pick another Blender without saying so. An unknown tool name now suggests close matches.
+- `--help` omits redundant keyword names and empty defaults, which saves agents tokens on every tool lookup.
+
+### Animation and rigging
+
+- `bake_action` keeps constraints until every clip of a self-bake is done, stops one clip from leaking its pose into the next, and keeps the hips on their path when the root also turns.
+- `loop_check` measures in world space, so scaled and Y-up rigs get correct distances and ground travel.
+- `retarget` replaces its own earlier clip on a repeated run.
+- `rig_check` detects quaternion rotation and pairs `_l`/`_r` names correctly. `bind_mesh` refuses hidden meshes before removing their old binding. The game skeleton no longer gets two roots.
+- `shapekeys --mirror` reports vertices that have no partner across X=0.
+
+### Modeling, UVs and QA
+
+- `uv_pack --method lightmap` adds a lightmap UV set and keeps the authored UVs.
+- Bevel width, voxel size and texel density stay correct on scaled, parented and mirrored objects. `kit_check --fix` and garment shells keep normals outward on mirrored ones.
+- Meshes disabled in the viewport are measured with their modifiers. `qa_check` finds missing textures inside node groups.
+
+### Materials, rendering and effects
+
+- `bake_maps` restores materials and settings reliably and uses stable file names. Repeated `build_pbr_material` runs no longer pile up copies.
+- `render_batch --cameras` wins over cameras bound to timeline markers, and transparent EXR keeps its alpha.
+- `turntable` frames the children of an empty. `vse_edit` warns when a clip and the edit have different frame rates.
+- Snow settles along world up on rotated and scaled objects. Repeated lightning runs replace the sky flash. `scene_mood --time` wins over the sun angle of the mood. Rain covers the view of an orthographic camera.
+- `toon_setup` skips the outline on meshes without a material, and `--remove` restores the original look.
+
+### Export and batches
+
+- `export_asset` writes the extension of the chosen format, includes curves in FBX and handles parented origins. `batch_process` accepts file names with brackets.
+
+### Development
+
+- `tools/run_tests.py --jobs N` runs test files in parallel Blender processes.
+
+Thanks to xfurqan0 for #62.
+
 ## [2.1.2] - 2026-12-22
 
 ### Tools

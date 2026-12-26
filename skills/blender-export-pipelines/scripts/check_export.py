@@ -266,7 +266,8 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
         targets = bx.objects(source_objects)
         if any(o.type != "MESH" or o.name not in bpy.context.view_layer.objects for o in targets):
             raise ValueError("--source-objects needs exact mesh names in the active view layer")
-        source = _geometry(targets)
+        with bx.evaluable(targets):
+            source = _geometry(targets)
         if not source["tris"]:
             raise ValueError("source has no triangles")
         if dimensions is None:
@@ -275,9 +276,10 @@ def run(file=None, source_objects=None, dimensions=None, tolerance=0.01, max_tri
             center = source["center_m"]
     # Keep one sample in memory at a time. Never carry Blender references across the reset.
     with tempfile.TemporaryFile() if sample else contextlib.nullcontext() as stream:
-        for number in sample:
-            bpy.context.scene.frame_set(number)
-            np.save(stream, _positions(targets), allow_pickle=False)
+        with bx.evaluable(targets if sample else []):
+            for number in sample:
+                bpy.context.scene.frame_set(number)
+                np.save(stream, _positions(targets), allow_pickle=False)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
         if rate:

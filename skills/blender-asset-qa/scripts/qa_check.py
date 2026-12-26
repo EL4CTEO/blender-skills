@@ -1,13 +1,14 @@
 """Mesh/asset QA: z-fighting, detached parts, normals, topology, transforms, UVs, weights, materials
 (faces on empty slots, unused slots, missing texture files, data maps set to sRGB).
 
-Pass the objects of ONE asset (they are checked together: islands far from all others = floating).
+Pass the objects of ONE asset (they are checked together: parts with no contact path to the largest one = floating).
 Usage:
   blender -b f.blend -P qa_check.py -- [--objects A B] [--profile game|render|print|roblox]
       [--eps 0.001] [--tol 0.002] [--no-modifiers] [--max-tris 300000]
   MCP: import qa_check; print(qa_check.run(objects=["Chair"], profile="game"))
 Returns {"pass": bool, "errors": [...], "warnings": [...], "objects": {name: metrics}}.
 """
+import contextlib
 import math
 import os
 import sys
@@ -69,9 +70,7 @@ def _material_issues(ob):
         mat = slots[i].material if i < len(slots) else None
         if mat is None or not mat.node_tree:
             continue
-        for n in mat.node_tree.nodes:
-            if n.type != "TEX_IMAGE":
-                continue
+        for n in bx.image_nodes(mat.node_tree):
             img = n.image
             if img is None:
                 if n.outputs["Color"].is_linked or n.outputs["Alpha"].is_linked:
@@ -94,8 +93,8 @@ def _material_issues(ob):
 def _mesh_world(ob, use_mods):
     """bmesh of the (evaluated) object in world space, triangulated copy kept separately."""
     bm = bmesh.new()
-    if use_mods:
-        dg = bpy.context.evaluated_depsgraph_get()
+    dg = bpy.context.evaluated_depsgraph_get()
+    if use_mods and any(o.original == ob for o in (dg.objects.get(ob.name),) if o):
         bm.from_object(ob, dg)
     else:
         bm.from_mesh(ob.data)
@@ -204,7 +203,8 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
     gid_base = 0
     min_z = math.inf
     for oi, ob in enumerate(obs):
-        bm = _mesh_world(ob, not no_modifiers)
+        with contextlib.nullcontext() if no_modifiers else bx.evaluable([ob]):
+            bm = _mesh_world(ob, not no_modifiers)
         m = {}
         isl = _islands(bm)
         n_isl = max(isl) + 1 if isl else 0
@@ -385,35 +385,44 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
     if len(island_info) > 1:
         tri_island = [m_[1] for m_ in tri_meta]
         biggest = max(island_info, key=lambda g: island_info[g]["size"])
+        # Two parts touching each other can still float together: trace contact back to the largest part.
+        link = {g: g for g in island_info}
+
+        def root(g):
+            while link[g] != g:
+                link[g] = link[link[g]]
+                g = link[g]
+            return g
         for g, info in island_info.items():
-            if g == biggest:
-                continue
-            touching = False
             vs = info["verts"]
-            step = max(1, len(vs) // 400)
-            for vi in vs[::step]:
+            for vi in vs[::max(1, len(vs) // 400)]:
                 for _, _, tj, _ in bvh.find_nearest_range(verts[vi], tol):
-                    if tj is not None and tri_island[tj] != g:
-                        touching = True
-                        break
-                if touching:
-                    break
-            if not touching and info["tris"]:
+                    if tj is not None:
+                        link[root(g)] = root(tri_island[tj])
+        for g, info in island_info.items():
+            if root(g) != root(biggest) and info["tris"]:
                 sub = BVHTree.FromPolygons(verts, [tris[t] for t in info["tris"]], epsilon=0.0)
-                touching = any(tri_island[j] != g for _, j in sub.overlap(bvh))
-            if touching:
-                continue
+                for _, j in sub.overlap(bvh):
+                    link[root(g)] = root(tri_island[j])
+        clusters = defaultdict(list)
+        for g in island_info:
+            if root(g) != root(biggest):
+                clusters[root(g)].append(g)
+        for members in clusters.values():
+            info = island_info[max(members, key=lambda g: island_info[g]["size"])]
             # inside another closed island? (eyes in a head, internal parts) -> parity ray test
-            org, hits, d = info["center"], 0, Vector((0.137, 0.271, 0.953)).normalized()
-            p = org.copy()
+            own, hits, d = set(members), 0, Vector((0.137, 0.271, 0.953)).normalized()
+            p = info["center"].copy()
             for _ in range(64):
                 loc, _, tj, _ = bvh.ray_cast(p, d)
                 if loc is None:
                     break
-                if tri_island[tj] != g:
+                if tri_island[tj] not in own:
                     hits += 1
                 p = loc + d * 1e-5
-            rec = {"object": info["ob"], "island_verts": len(vs), "center": bx.r(tuple(info["center"]), 3)}
+            rec = {"object": info["ob"], "island_verts": len(info["verts"]), "center": bx.r(tuple(info["center"]), 3)}
+            if len(members) > 1:
+                rec["touching_parts"] = len(members)
             (enclosed if hits % 2 == 1 else floating).append(rec)
     for f in floating:
         flag("fl", f"floating/detached part in {f['object']} ({f['island_verts']} verts at {f['center']})")

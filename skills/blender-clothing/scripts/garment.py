@@ -43,6 +43,8 @@ def _shell(body, verts, name, offset):
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bm.transform(body.matrix_world)
+    if body.matrix_world.determinant() < 0:  # mirrored body: keep the offset pointing outward
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     bm.normal_update()
     drop = [f for f in bm.faces if not all(v.index in verts for v in f.verts)]
     bmesh.ops.delete(bm, geom=drop, context="FACES")
@@ -145,6 +147,10 @@ def transfer_morphs(garment, body):
     vals = {kb.name: kb.value for kb in keys.key_blocks}
     for kb in keys.key_blocks:
         kb.value = 0.0
+    # drivers would overwrite the values set below
+    driven = [fc for fc in (keys.animation_data.drivers if keys.animation_data else ()) if not fc.mute]
+    for fc in driven:
+        fc.mute = True
     sd = garment.modifiers.new("FollowBody", "SURFACE_DEFORM")
     sd.target = body
     bx.select_only([garment])
@@ -166,6 +172,8 @@ def transfer_morphs(garment, body):
         bpy.ops.object.modifier_remove(modifier=sd.name)
     for kb in keys.key_blocks:
         kb.value = vals[kb.name]
+    for fc in driven:
+        fc.mute = False
     if arm:
         arm.data.pose_position = prev_pos
     return done
@@ -207,9 +215,9 @@ def run(body=None, group=None, zmin=None, zmax=None, name="Garment", offset=0.00
     bx.object_mode()
     if not body:
         raise ValueError("--body is required")
-    bod = bpy.data.objects[body]
+    bod = bx.resolve_object(body)
     if check:
-        g = bpy.data.objects[check]
+        g = bx.resolve_object(check)
         sc = bpy.context.scene
         if not frames:
             info = penetration(g, bod)

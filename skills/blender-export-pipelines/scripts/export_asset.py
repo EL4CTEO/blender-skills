@@ -18,12 +18,12 @@ import struct
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _bpyx as bx  # noqa: E402
 
-FBX_BASE = dict(use_selection=True, object_types={"MESH", "ARMATURE", "EMPTY"}, use_mesh_modifiers=True,
+FBX_BASE = dict(use_selection=True, object_types={"MESH", "ARMATURE", "EMPTY", "OTHER"}, use_mesh_modifiers=True,
                 mesh_smooth_type="FACE", add_leaf_bones=False, use_armature_deform_only=True,
                 armature_nodetype="NULL", use_triangles=True, use_tspace=True, use_custom_props=False,
                 bake_anim=True, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
@@ -89,7 +89,9 @@ def glb_summary(path):
 
 def _gather(objects, collection):
     if collection:
-        col = bpy.data.collections[collection]
+        col = bpy.data.collections.get(collection)
+        if col is None:
+            raise ValueError(f"collection not found: {collection}")
         return [o for o in col.all_objects if o.type in {"MESH", "ARMATURE", "EMPTY", "CURVE"}]
     obs = bx.objects(objects, types=("MESH", "ARMATURE", "EMPTY"))
     out = []
@@ -139,9 +141,7 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
                   else {"export_animation": False})
     if draco and fmt == "gltf":
         kw.update(export_draco_mesh_compression_enable=True, export_meshopt_compression_enable=False)
-    for item in set or []:
-        k, v = item.split("=", 1)
-        kw[k] = _coerce(v)
+    kw.update((k, _coerce(v)) for k, v in bx.key_values(set))
     for key in ("use_selection", "selected_objects_only"):  # FBX/glTF and USD names
         if key in kw and not kw[key]:  # also catches 0, which the exporters accept as false
             raise ValueError(f"--set {key}={kw[key]} would export the whole scene and misreport the "
@@ -154,6 +154,12 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
     warn += [f"{o.name}: n-gons present; tangents need tris/quads" for o in obs
              if o.type == "MESH" and fmt == "fbx" and kw.get("use_tspace") and not kw.get("use_triangles")
              and any(len(p.vertices) > 4 for p in o.data.polygons)]
+    if kw.get("use_mesh_modifiers" if fmt == "fbx" else "export_apply"):
+        for o in obs:
+            live = [m.name for m in o.modifiers if m.type != "ARMATURE" and m.show_render]
+            if o.type == "MESH" and o.data.shape_keys and live:
+                warn.append(f"{o.name}: applying modifiers {live} can drop its shape keys. Verify with "
+                            "check_export --require morphs, or apply them before adding the keys")
     # glTF single-armature mode adds EVERY armature action in the file, even ones driving other rigs
     # (e.g. the Rigify control rig's clip baked onto GAME_*): it lands as a bogus extra clip.
     if fmt == "gltf" and kw.get("export_animations") and "export_anim_single_armature" not in kw:
@@ -167,20 +173,21 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
             kw["export_anim_single_armature"] = False
             warn.append(f"skipped actions that animate non-exported objects: {foreign[:10]}; only the "
                         "exported objects' active action + NLA strips are exported (bake_action adds strips)")
-    default_name = bpy.path.clean_name(obs[0].name) + EXT[fmt]
+    ext = ".gltf" if fmt == "gltf" and kw["export_format"] != "GLB" else EXT[fmt]
+    default_name = bpy.path.clean_name(obs[0].name) + ext
     out = bpy.path.abspath(out) if out else os.path.join(
         os.path.dirname(bpy.data.filepath) or os.getcwd(), "export", default_name)
     if out.endswith(("/", os.sep)) or os.path.isdir(out):
         out = os.path.join(out, default_name)
     out = os.path.abspath(out)
-    if fmt == "usd" and not out.endswith((".usd", ".usda", ".usdc", ".usdz")):
-        out += ".usdz"
+    if not out.lower().endswith((".usd", ".usda", ".usdc", ".usdz") if fmt == "usd" else ext):
+        out += ext  # the exporters append it anyway, and the report must name the file they write
     jobs = []
     if batch:
         roots = [o for o in obs if o.parent is None or o.parent not in obs]
         for r in roots:
             members = [r] + [c for c in r.children_recursive if c in obs]
-            filename = bpy.path.clean_name(r.name) + EXT[fmt]
+            filename = bpy.path.clean_name(r.name) + ext
             jobs.append((os.path.join(os.path.dirname(out), filename), members, r))
     else:
         jobs.append((out, obs, None))
@@ -204,7 +211,10 @@ def run(preset="gltf", objects=None, collection=None, out="", batch=False, no_an
                 warn.append(f"not exported (cannot be selected: excluded collection or other scene): {lost}")
             if root is not None:
                 loc = root.location.copy()
-                root.location = Vector()
+                # world = parent * basis: cancel the translation of an unexported parent too
+                bpy.context.view_layer.update()
+                parent = root.matrix_world @ root.matrix_basis.inverted() if root.parent else Matrix()
+                root.location = parent.inverted().translation - root.delta_location
             jkw = kw
             if fmt == "fbx" and kw.get("bake_anim") and not any(_animated(m) for m in exported):
                 jkw = dict(kw, bake_anim=False)  # static props: no baked transform "take" in the FBX

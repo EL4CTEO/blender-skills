@@ -259,12 +259,13 @@ def _camera_box(cam, distance, lo_z, frames):
     keep, subframe = sc.frame_current, sc.frame_subframe
     pts = []
     step = max(1, (frames[1] - frames[0]) // 8)
+    ortho = cam.data.ortho_scale / 2 if cam.data.type == "ORTHO" else None
     half = math.atan(cam.data.sensor_width / 2 / cam.data.lens)  # sensor fit AUTO: larger axis
     for fr in range(frames[0], frames[1] + 1, step):
         sc.frame_set(fr)
         m = cam.matrix_world
         for d in (0.0, distance * 0.5, distance):
-            w = d * math.tan(min(half, math.radians(60)))
+            w = ortho or d * math.tan(min(half, math.radians(60)))
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     pts.append(m @ Vector((sx * w, sy * w, -d)))

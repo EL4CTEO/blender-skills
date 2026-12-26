@@ -36,3 +36,17 @@ def test_collection_exporter_snippet():
     with bpy.context.temp_override(collection=col):
         assert bpy.ops.collection.exporter_export(index=len(col.exporters) - 1) == {"FINISHED"}
     assert os.path.getsize(out) > 0
+
+
+def test_scale_fix_keeps_mirrored_meshes_outward_and_sees_quaternions():
+    mirrored, turned = fx.cube("Mirrored"), fx.cube("Turned")
+    mirrored.scale = (-1, 1, 1)
+    turned.rotation_mode = "QUATERNION"
+    turned.rotation_quaternion = (0.7071068, 0, 0, 0.7071068)
+    r = skill_module("blender-scene-setup", "scene_audit").run(objects=["Mirrored", "Turned"], fix=["scale"])
+    assert r["issues"]["rotated"] == ["Turned"], r
+    assert not r["skipped_scale"], r
+    qa = skill_module("blender-asset-qa", "qa_check")
+    for name in ("Mirrored", "Turned"):
+        assert qa.run(objects=[name])["objects"][name]["inside_out_islands"] == 0, name
+    assert tuple(turned.rotation_quaternion) == (1, 0, 0, 0)

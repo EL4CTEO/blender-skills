@@ -94,7 +94,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         raise ValueError("--to-keys needs --rigid --active NAME --bake")
     if pin:
         for mesh in (cloth, gn_cloth):
-            if mesh and pin not in bpy.data.objects[mesh].vertex_groups:
+            if mesh and pin not in bx.resolve_object(mesh).vertex_groups:
                 raise ValueError(f"{mesh}: pin group {pin!r} not found")
     if frames:
         sc.frame_start, sc.frame_end = frames
@@ -125,7 +125,7 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
                 rec[ob.name] = {"type": kind, "shape": rb.collision_shape, "mass": round(rb.mass, 3)}
         out["rigid"] = rec
     if cloth:
-        ob = bpy.data.objects[cloth]
+        ob = bx.resolve_object(cloth)
         m = next((m for m in ob.modifiers if m.type == "CLOTH"), None) or ob.modifiers.new("Cloth", "CLOTH")
         for k, v in CLOTH[preset].items():
             setattr(m.settings, k, v)
@@ -137,12 +137,12 @@ def run(rigid=False, active=None, passive=None, shape="CONVEX_HULL", density=500
         m.point_cache.frame_start, m.point_cache.frame_end = sc.frame_start, sc.frame_end
         out["cloth"] = {"object": ob.name, "preset": preset, "pin": pin}
     if gn_cloth:
-        ob = bpy.data.objects[gn_cloth]
+        ob = bx.resolve_object(gn_cloth)
         ng = _asset_group("Cloth Dynamics")
         mod = next((m for m in ob.modifiers if m.type == "NODES" and m.node_group == ng), None) \
             or ob.modifiers.new("Cloth Dynamics", "NODES")
         mod.node_group = ng
-        vals = {k: _num(v) for k, v in (kv.split("=", 1) for kv in set or [])}
+        vals = {k: _num(v) for k, v in bx.key_values(set)}
         if pin:
             vals["Pin Group"] = f"@{pin}"
         if colliders:

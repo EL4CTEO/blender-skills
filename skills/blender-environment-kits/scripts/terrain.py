@@ -143,17 +143,15 @@ def _save_png16(path, rgba, res, bw):
     img.colorspace_settings.is_data = True
     img.pixels.foreach_set(rgba.astype(np.float32).ravel())
     sc = bpy.context.scene
-    st, vt = sc.render.image_settings, sc.view_settings.view_transform
-    prev = (st.media_type, st.file_format, st.color_mode, st.color_depth)
-    st.media_type = "IMAGE"
-    st.file_format, st.color_mode, st.color_depth = "PNG", "BW" if bw else "RGBA", "16"
-    sc.view_settings.view_transform = "Raw"  # write data values, not a display transform
+    st, view = sc.render.image_settings, sc.view_settings
     try:
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        img.save_render(path, scene=sc)
+        with bx.keep_settings((st, "media_type file_format color_mode color_depth"), (view, "view_transform look")):
+            st.media_type = "IMAGE"
+            st.file_format, st.color_mode, st.color_depth = "PNG", "BW" if bw else "RGBA", "16"
+            view.view_transform = "Raw"  # write data values, not a display transform (this also resets the look)
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            img.save_render(path, scene=sc)
     finally:
-        st.media_type, st.file_format, st.color_mode, st.color_depth = prev
-        sc.view_settings.view_transform = vt
         bpy.data.images.remove(img)
     return path
 

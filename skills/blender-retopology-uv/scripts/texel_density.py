@@ -110,8 +110,7 @@ def run(objects=None, res=2048, set=None, margin_px=8, **_):  # noqa: A002 (CLI 
         out[ob.name] = rec
     if set:
         # All named objects share the requested tile. Per-object packing would stack their islands.
-        with bx.keep_selection():
-            bx.select_only(obs)
+        with bx.editable_faces(obs):
             bpy.ops.object.mode_set(mode="EDIT")
             try:
                 bpy.ops.mesh.select_all(action="SELECT")

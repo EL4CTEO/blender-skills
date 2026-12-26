@@ -79,7 +79,9 @@ def _root_motion(tgt, act, frames, hips, axes):
         start = start or p.copy()
         d = p - start
         delta = Vector((d.x, d.y, d.z if axes == "xyz" else 0.0))
-        root.matrix = Matrix.Translation(delta) @ root.bone.matrix_local  # keep rest orientation
+        placed = root.matrix.copy()  # its baked rotation keys stay, so the hips must be solved under them
+        placed.translation = root.bone.matrix_local.translation + delta
+        root.matrix = placed
         bpy.context.view_layer.update()
         hp.matrix = m_h  # keep hips where they were in armature space
         bpy.context.view_layer.update()
@@ -109,6 +111,9 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
     if src.type != "ARMATURE":
         raise ValueError("source must be an armature")
     same = src == tgt
+    missing = [a for a in actions or [] if a not in bpy.data.actions]
+    if missing:
+        raise ValueError(f"actions not found: {missing}")
     acts = [bpy.data.actions[a] for a in actions] if actions else [
         a for a in bpy.data.actions if not a.is_empty and _belongs_to(a, src)
         and not a.name.startswith(("QA_", f"{tgt.name}|"))]
@@ -122,13 +127,20 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
             if existing and not bx.owns(existing, "bake_action"):
                 raise ValueError(f"action {existing.name!r} belongs to another clip. Rename it before baking")
     opts = anim_utils.BakeOptions(only_selected=False, do_pose=True, do_object=False, do_visual_keying=True,
-                                  do_constraint_clear=same, do_parents_clear=False, do_clean=clean,
+                                  do_constraint_clear=False, do_parents_clear=False, do_clean=clean,
                                   do_location=True, do_rotation=True, do_scale=True, do_bbone=False,
                                   do_custom_props=False)
     prev = src.animation_data.action if src.animation_data else None
     baked = []
     tgt.animation_data_create()
+    scene = bpy.context.scene
+    frame = scene.frame_current, scene.frame_subframe
+    pose = {pb.name: pb.matrix_basis.copy() for pb in src.pose.bones}
+    animated = {fc.data_path.split('"')[1] for a in acts for layer in a.layers for strip in layer.strips
+                for cb in strip.channelbags for fc in cb.fcurves if fc.data_path.startswith('pose.bones["')}
     for a in acts:
+        for name in animated.intersection(pose):  # bones this clip does not key must not inherit the last clip
+            src.pose.bones[name].matrix_basis = Matrix()
         _assign(src, a)
         f0, f1 = int(round(a.frame_range[0])), int(round(a.frame_range[1]))
         frames = [*range(f0, f1, step), f1]
@@ -146,9 +158,17 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         if root_motion and not same:
             _mute(tgt, True)
             rec["root_motion"] = _root_motion(tgt, new, frames, hips, root_motion)
+        elif root_motion:
+            rec["root_motion"] = "skipped (needs a separate --target rig)"
         new.use_cyclic = a.use_cyclic
         baked.append(rec)
-    if not same:
+    for name, basis in pose.items():
+        src.pose.bones[name].matrix_basis = basis
+    if same:  # only now: every clip needed the constraints while it was baked
+        for pb in tgt.pose.bones:
+            for c in pb.constraints[:]:
+                pb.constraints.remove(c)
+    else:
         _mute(tgt, True)
         # one NLA track per clip (muted) so exporters can find every clip
         ad = tgt.animation_data
@@ -167,6 +187,7 @@ def run(source=None, target=None, actions=None, root_motion=None, hips=None, ste
         _assign(src, prev)
     elif not same:
         src.animation_data.action = None
+    scene.frame_set(frame[0], subframe=frame[1])
     return {"ok": True, "baked": baked, "target_constraints_muted": not same}
 
 

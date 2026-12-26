@@ -287,3 +287,19 @@ def test_review_shots_material_mode_shows_image_textures():
     bpy.data.images.remove(im)
     green = int(((px[:, 1] > px[:, 0] + 0.2) & (px[:, 1] > px[:, 2] + 0.2)).sum())
     assert green > 300, f"texture colour not shown ({green} green pixels)"
+
+
+def test_parts_touching_only_each_other_still_float():
+    fx.cube("Main", size=4)
+    fx.cube("Loose", size=1, location=(8, 0, 0))
+    fx.cube("Loose_Cap", size=1, location=(8, 0, 1))
+    r = skill_module("blender-asset-qa", "qa_check").run(objects=["Main", "Loose", "Loose_Cap"], uv=False)
+    assert not r["pass"] and len(r["floating"]) == 1 and r["floating"][0]["touching_parts"] == 2, r
+
+
+def test_touching_parts_enclosed_together_are_not_floating():
+    fx.cube("Shell", size=6)
+    fx.cube("Core", size=1)
+    fx.cube("Core_Cap", size=1, location=(0, 0, 1))
+    r = skill_module("blender-asset-qa", "qa_check").run(objects=["Shell", "Core", "Core_Cap"], uv=False)
+    assert not r["floating"] and len(r["enclosed"]) == 1, r

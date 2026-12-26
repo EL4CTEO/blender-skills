@@ -108,7 +108,7 @@ def _restore(arm):
 
 def run(armature=None, clear=False, **_):
     bx.object_mode()
-    arm = bpy.data.objects[armature]
+    arm = bx.resolve_object(armature)
     if arm.type != "ARMATURE":
         raise ValueError(f"{armature} must be an armature")
     restored = _restore(arm)
