@@ -4,7 +4,7 @@ description: AI 3D generation into Blender with the Meshy API - text-to-3D or im
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.2"
+  version: "2.1.3"
 ---
 
 # AI 3D generation (Meshy)
