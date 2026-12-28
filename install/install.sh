@@ -141,6 +141,10 @@ for a in "${AGENTS[@]}"; do
   [[ "$SEEN" != *" $a "* ]] || continue
   SEEN="$SEEN$a "
   dst="$(target "$a")"; n=0
+  if [[ "$dst" -ef "$ROOT/skills" ]]; then  # linked to this checkout: rm would delete the source
+    echo "$dst is this checkout's own skills folder. Left unchanged ($display)" >&2
+    continue
+  fi
   if [ $UNINSTALL -eq 0 ]; then
     mkdir -p -- "$dst"
     while read -r old current; do
