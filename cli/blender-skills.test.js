@@ -153,6 +153,36 @@ test("comma lists trim whitespace and repeated --skills accumulates", () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("a skills folder linked to the checkout keeps the source skills", (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const checkout = path.join(dir, "checkout");
+  for (const part of ["cli", "install", "skills", "package.json"]) {
+    fs.cpSync(path.join(__dirname, "..", part), path.join(checkout, part), { recursive: true });
+  }
+  const project = path.join(dir, "project");
+  fs.mkdirSync(path.join(project, ".claude"), { recursive: true });
+  fs.symlinkSync(path.join(checkout, "skills"), path.join(project, ".claude", "skills"), "junction");
+  const cli = [process.execPath, path.join(checkout, "cli", "blender-skills.js")];
+  const commands = [[...cli, "install"], [...cli, "uninstall"]];
+  if (process.platform !== "win32") {
+    const shell = ["bash", path.join(checkout, "install", "install.sh")];
+    commands.push(shell, [...shell, "--copy"], [...shell, "--uninstall"]);
+  }
+  const names = () => fs.readdirSync(path.join(checkout, "skills")).sort();
+  const before = names();
+  for (const [bin, ...args] of commands) {
+    const r = spawnSync(bin, [...args, "--project", project, "--agent", "claude,agents", "--skills", "blender-core"], { encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.match(r.stderr, /own skills folder/);
+    assert.deepStrictEqual(names(), before);
+    assert.ok(fs.lstatSync(path.join(checkout, "skills", "blender-core")).isDirectory());
+    assert.ok(fs.existsSync(path.join(checkout, "skills", "blender-core", "SKILL.md")));
+    // Other agents in the same command are still handled.
+    assert.strictEqual(fs.existsSync(path.join(project, ".agents", "skills", "blender-core")), !args.join().includes("uninstall"));
+  }
+});
+
 test("project installs work with HOME unset", () => {
   const dir = tmp();
   const env = { ...process.env };
