@@ -101,11 +101,30 @@ function Get-Target([string]$a) {
     return $map[$k]
 }
 
+function Get-RealPath([string]$path) {
+    # Follows links in every part of the path. Windows PowerShell 5.1 has no built-in for this.
+    $item = Get-Item -LiteralPath $path -Force
+    if ($item.LinkType -in @("Junction", "SymbolicLink")) {
+        $to = @($item.Target)[0]
+        if (-not [IO.Path]::IsPathRooted($to)) { $to = Join-Path (Split-Path -Parent $item.FullName) $to }
+        return Get-RealPath $to
+    }
+    $parent = Split-Path -Parent $item.FullName
+    if (-not $parent) { return $item.FullName }
+    return Join-Path (Get-RealPath $parent) $item.Name
+}
+
+$source = Get-RealPath (Join-Path $Root "skills")
 $seen = @{}
 foreach ($a in $Agent) {
     $dst = Get-Target $a
     if ($seen.ContainsKey($dst)) { continue }
     $seen[$dst] = $true
+    # Linked to this checkout: removing a skill there would delete the source.
+    if ((Test-Path -LiteralPath $dst) -and (Get-RealPath $dst) -eq $source) {
+        Write-Warning "$dst is this checkout's own skills folder. Left unchanged ($a)"
+        continue
+    }
     if (-not $Uninstall) { New-Item -ItemType Directory -Force -Path $dst | Out-Null }
     foreach ($oldName in $aliasesByName.Keys) {
         if (-not $Uninstall -and $selected.Name -contains $aliasesByName[$oldName] -and
