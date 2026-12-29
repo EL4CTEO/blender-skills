@@ -24,6 +24,28 @@ def _png(path, rgb, w=160, h=90):
     bpy.data.images.remove(img)
 
 
+def test_vse_folder_orders_numbered_frames():
+    ve = skill_module("blender-video-editing", "vse_edit")
+    folder = TMP / "numbered"
+    folder.mkdir()
+    for n in (10, 2, 1):
+        _png(folder / f"frame_{n}.png", (1, 0, 0))
+    (folder / "notes.txt").touch()
+
+    def strip_files(path):
+        result = ve.run(clips=[str(path)])
+        strip = bpy.data.scenes[result["scene"]].sequence_editor.strips[0]
+        return [element.filename for element in strip.elements]
+
+    names = strip_files(folder)
+    assert names == ["frame_1.png", "frame_2.png", "frame_10.png"], names
+
+    # Equal numbers have a stable tie-break. Explicit patterns still require the exact width.
+    _png(folder / "frame_02.png", (0, 1, 0))
+    assert strip_files(folder) == ["frame_1.png", "frame_02.png", "frame_2.png", "frame_10.png"]
+    assert strip_files(folder / "frame_##.png") == ["frame_02.png", "frame_10.png"]
+
+
 def test_vse_edit_crossfade_title_audio_mp4():
     d = TMP / "vse"
     for c, rgb in (("red", (1, 0, 0)), ("blue", (0, 0, 1))):
