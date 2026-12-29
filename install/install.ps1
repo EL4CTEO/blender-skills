@@ -101,27 +101,24 @@ function Get-Target([string]$a) {
     return $map[$k]
 }
 
-function Get-RealPath([string]$path) {
-    # Follows links in every part of the path. Windows PowerShell 5.1 has no built-in for this.
-    $item = Get-Item -LiteralPath $path -Force
-    if ($item.LinkType -in @("Junction", "SymbolicLink")) {
-        $to = @($item.Target)[0]
-        if (-not [IO.Path]::IsPathRooted($to)) { $to = Join-Path (Split-Path -Parent $item.FullName) $to }
-        return Get-RealPath $to
-    }
-    $parent = Split-Path -Parent $item.FullName
-    if (-not $parent) { return $item.FullName }
-    return Join-Path (Get-RealPath $parent) $item.Name
+function Test-SameFolder([string]$a, [string]$b) {
+    # A link, a subst drive and a share all give one folder another path, so don't compare paths:
+    # create a file in the one and look for it in the other.
+    if (-not (Test-Path -LiteralPath $a -PathType Container)) { return $false }
+    $name = ".blender-skills-" + [guid]::NewGuid().ToString("N")
+    $marker = Join-Path $a $name
+    New-Item -ItemType File -Path $marker | Out-Null
+    try { return Test-Path -LiteralPath (Join-Path $b $name) }
+    finally { Remove-Item -LiteralPath $marker -Force }
 }
 
-$source = Get-RealPath (Join-Path $Root "skills")
 $seen = @{}
 foreach ($a in $Agent) {
     $dst = Get-Target $a
     if ($seen.ContainsKey($dst)) { continue }
     $seen[$dst] = $true
     # Linked to this checkout: removing a skill there would delete the source.
-    if ((Test-Path -LiteralPath $dst) -and (Get-RealPath $dst) -eq $source) {
+    if (Test-SameFolder $dst (Join-Path $Root "skills")) {
         Write-Warning "$dst is this checkout's own skills folder. Left unchanged ($a)"
         continue
     }
