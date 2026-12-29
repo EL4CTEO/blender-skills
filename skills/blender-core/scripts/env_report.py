@@ -16,6 +16,9 @@ import _bpyx as bx  # noqa: E402
 
 
 def _gpu():
+    if os.environ.get("BAS_SKIP_GPU") == "1":
+        # Headless machines where HIP/CUDA device enumeration segfaults natively.
+        return {"backend": "skipped (BAS_SKIP_GPU=1)", "devices": []}
     try:
         prefs = bpy.context.preferences.addons["cycles"].preferences
         prefs.refresh_devices()
