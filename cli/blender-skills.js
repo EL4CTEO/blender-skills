@@ -127,8 +127,12 @@ function available() {
 }
 
 // A skills folder linked to this checkout must not be replaced or removed: it is the source.
+// The file ID also matches when the checkout is reached through a subst drive or a share.
 function isSource(dir) {
-  return fs.existsSync(dir) && fs.realpathSync(dir) === fs.realpathSync(SKILLS);
+  if (!fs.existsSync(dir)) return false;
+  if (fs.realpathSync(dir) === fs.realpathSync(SKILLS)) return true;
+  const [a, b] = [dir, SKILLS].map((d) => fs.statSync(d, { bigint: true }));
+  return a.ino !== 0n && a.ino === b.ino && a.dev === b.dev;
 }
 
 function installSkill(name, dst) {
