@@ -109,6 +109,39 @@ test("a failed promotion restores the previous installed copy", (t) => {
   assert.strictEqual(fs.readFileSync(previous, "utf8"), "original contents");
 });
 
+test("PowerShell preserves an installed skill when a source file is locked", { skip: process.platform !== "win32" }, (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const checkout = path.join(dir, "checkout");
+  for (const folder of ["install", "skills/blender-core"]) {
+    fs.cpSync(path.join(__dirname, "..", folder), path.join(checkout, folder), { recursive: true });
+  }
+  const project = path.join(dir, "project [copy]");
+  const root = path.join(project, ".agents", "skills");
+  const marker = path.join(root, "blender-core", "previous.txt");
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `
+    $ErrorActionPreference = "Stop"
+    $options = @{ Project = $env:BAS_TEST_PROJECT; Agent = "codex"; Skills = "blender-core" }
+    ./install/install.ps1 @options
+    Set-Content -LiteralPath (Join-Path $env:BAS_TEST_PROJECT ".agents/skills/blender-core/previous.txt") -Value "original contents"
+    $file = Get-Item -LiteralPath "skills/blender-core/scripts/run_in_blender.py"
+    $lock = $file.Open("Open", "Read", "None")
+    try {
+      ./install/install.ps1 @options
+      throw "Expected a sharing violation"
+    } catch [System.IO.IOException] {
+      Write-Output "copy failed"
+    } finally {
+      $lock.Dispose()
+    }
+  `], { cwd: checkout, env: { ...process.env, BAS_TEST_PROJECT: project }, encoding: "utf8" });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /copy failed/);
+  assert.deepStrictEqual(fs.readdirSync(root), ["blender-core"]);
+  assert.ok(fs.existsSync(path.join(root, "blender-core", "scripts", "run_in_blender.py")));
+  assert.strictEqual(fs.readFileSync(marker, "utf8").trim(), "original contents");
+});
+
 test("--agent auto detects OpenCode and installs only the matching target", () => {
   const dir = tmp();
   fs.mkdirSync(path.join(dir, ".opencode"), { recursive: true });

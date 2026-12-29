@@ -83,6 +83,44 @@ foreach ($name in $Skills) {
 }
 if ($Skills.Count) { $selected = @($selected | Where-Object { $Skills -contains $_.Name }) }
 
+function Remove-SkillItem($item) {
+    if ($item.LinkType) { $item.Delete() } else { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+}
+
+function Install-SkillItem($skill, $dst, $existing) {
+    # Prepare the replacement beside the installed skill so both renames stay on one volume.
+    $name = ".blender-skills-" + [IO.Path]::GetRandomFileName()
+    $next = Join-Path $dst $name
+    $previous = "$next.old"
+    try {
+        if ($Link) { New-Item -ItemType Junction -Path $next -Target $skill.FullName | Out-Null }
+        else {
+            Copy-Item -LiteralPath $skill.FullName -Destination $next -Recurse -Exclude "__pycache__", "*.pyc"
+            # -Exclude skips the cached files but still creates their empty folders.
+            Get-ChildItem -LiteralPath $next -Directory -Recurse -Filter "__pycache__" |
+                Remove-Item -Recurse -Force
+        }
+        # A junction on the parent can make the checkout itself look like an old installation.
+        if (Test-Path -LiteralPath (Join-Path $skill.Parent.FullName $name)) {
+            throw "Cannot replace the source skill in its own checkout: $dst"
+        }
+        if ($existing) { Rename-Item -LiteralPath $existing.FullName -NewName "$name.old" }
+        try {
+            Rename-Item -LiteralPath $next -NewName $skill.Name
+        } catch {
+            if ($existing) {
+                $failure = $_
+                try { Rename-Item -LiteralPath $previous -NewName $skill.Name }
+                catch { throw "$failure. Previous skill kept at $previous. Restore failed: $_" }
+            }
+            throw
+        }
+        if ($existing) { Remove-SkillItem (Get-Item -LiteralPath $previous -Force) }
+    } finally {
+        if (Test-Path -LiteralPath $next) { Remove-SkillItem (Get-Item -LiteralPath $next -Force) }
+    }
+}
+
 function Get-Target([string]$a) {
     $u = $HOME; $p = $Project
     $claude = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { "$u\.claude" }
@@ -117,19 +155,11 @@ foreach ($a in $Agent) {
     foreach ($s in $selected) {
         $target = Join-Path $dst $s.Name
         $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
-        if ($item) {
-            if ($item.LinkType) { $item.Delete() } else { Remove-Item -LiteralPath $target -Recurse -Force }
-        } elseif ($Uninstall) {
-            continue
-        }
-        if (-not $Uninstall) {
-            if ($Link) { New-Item -ItemType Junction -Path $target -Target $s.FullName | Out-Null }
-            else {
-                Copy-Item -LiteralPath $s.FullName -Destination $target -Recurse -Exclude "__pycache__", "*.pyc"
-                # -Exclude skips the cached files but still creates their empty folders.
-                Get-ChildItem -LiteralPath $target -Directory -Recurse -Filter "__pycache__" |
-                    Remove-Item -Recurse -Force
-            }
+        if ($Uninstall) {
+            if (-not $item) { continue }
+            Remove-SkillItem $item
+        } else {
+            Install-SkillItem $s $dst $item
         }
         $n++
     }
