@@ -139,11 +139,27 @@ function Get-Target([string]$a) {
     return $map[$k]
 }
 
+function Test-SameFolder([string]$a, [string]$b) {
+    # A link, a subst drive and a share all give one folder another path, so don't compare paths:
+    # create a file in the one and look for it in the other.
+    if (-not (Test-Path -LiteralPath $a -PathType Container)) { return $false }
+    $name = ".blender-skills-" + [guid]::NewGuid().ToString("N")
+    $marker = Join-Path $a $name
+    New-Item -ItemType File -Path $marker | Out-Null
+    try { return Test-Path -LiteralPath (Join-Path $b $name) }
+    finally { Remove-Item -LiteralPath $marker -Force }
+}
+
 $seen = @{}
 foreach ($a in $Agent) {
     $dst = Get-Target $a
     if ($seen.ContainsKey($dst)) { continue }
     $seen[$dst] = $true
+    # Linked to this checkout: removing a skill there would delete the source.
+    if (Test-SameFolder $dst (Join-Path $Root "skills")) {
+        Write-Warning "$dst is this checkout's own skills folder. Left unchanged ($a)"
+        continue
+    }
     if (-not $Uninstall) { New-Item -ItemType Directory -Force -Path $dst | Out-Null }
     foreach ($oldName in $aliasesByName.Keys) {
         if (-not $Uninstall -and $selected.Name -contains $aliasesByName[$oldName] -and

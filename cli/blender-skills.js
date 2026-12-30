@@ -126,6 +126,15 @@ function available() {
     .sort();
 }
 
+// A skills folder linked to this checkout must not be replaced or removed: it is the source.
+// The file ID also matches when the checkout is reached through a subst drive or a share.
+function isSource(dir) {
+  if (!fs.existsSync(dir)) return false;
+  if (fs.realpathSync(dir) === fs.realpathSync(SKILLS)) return true;
+  const [a, b] = [dir, SKILLS].map((d) => fs.statSync(d, { bigint: true }));
+  return a.ino !== 0n && a.ino === b.ino && a.dev === b.dev;
+}
+
 function installSkill(name, dst) {
   const to = path.join(dst, name);
   const staging = fs.mkdtempSync(path.join(dst, ".blender-skills-"));
@@ -186,6 +195,10 @@ function main(argv) {
     const dst = targetDir(agent, o.project);
     if (seen.has(dst)) continue; // codex and agents share a folder
     seen.add(dst);
+    if (isSource(dst)) {
+      console.warn(`${dst} is this checkout's own skills folder. Left unchanged (${agent})`);
+      continue;
+    }
     if (o.cmd === "install") fs.mkdirSync(dst, { recursive: true });
     let count = 0;
     for (const [old, current] of aliases) {
