@@ -28,12 +28,19 @@ MOVIE = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mxf")
 IMAGE = (".png", ".jpg", ".jpeg", ".exr", ".tif", ".tiff", ".webp", ".bmp", ".tga")
 
 
+def _frame_key(path):
+    """Compare digit runs numerically and break ties such as 1 and 01 by filename."""
+    name = os.path.basename(path)
+    parts = re.split(r"([0-9]+)", name)
+    return tuple(int(part) if i % 2 else part for i, part in enumerate(parts)), name
+
+
 def _frames(path):
     """Sorted frame files for a folder or a # pattern, else None."""
     p = bpy.path.abspath(path)
     if os.path.isdir(p):
-        files = sorted(f for f in glob.glob(os.path.join(glob.escape(p), "*")) if f.lower().endswith(IMAGE))
-        return files or None
+        files = glob.glob(os.path.join(glob.escape(p), "*"))
+        return sorted((f for f in files if f.lower().endswith(IMAGE)), key=_frame_key) or None
     if "#" in p:
         # Match exactly the requested number of digits. Exclude thumbnails, proxies and backups.
         files = sorted(glob.glob(re.sub(r"#+", lambda m: "[0-9]" * len(m.group()), glob.escape(p))))
