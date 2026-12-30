@@ -65,7 +65,8 @@ def _material_issues(ob):
         out.append((True, f"{ob.name}: faces use empty/missing material slot(s) {bad or [0]} (grey in engines)"))
     unused = [s.name or str(i) for i, s in enumerate(slots) if i not in used]
     if unused:
-        out.append((False, f"{ob.name}: unused material slot(s) {unused} (extra draw calls in some exporters)"))
+        out.append((False, f"{ob.name}: material slot(s) {unused} unused on source faces "
+                           "(extra draw calls in some exporters)"))
     for i in sorted(used):
         mat = slots[i].material if i < len(slots) else None
         if mat is None or not mat.node_tree:

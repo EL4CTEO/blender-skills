@@ -246,7 +246,7 @@ def test_material_and_texture_delivery_checks():
     r = qa.run(objects=["Crate"])
     errs, warns = " | ".join(r["errors"]), " | ".join(r["warnings"])
     assert "T_Crate_R feeds ['Roughness'] but is sRGB" in errs, errs
-    assert "missing texture file" in errs and "unused material slot" in warns, (errs, warns)
+    assert "missing texture file" in errs and "material slot(s) ['2'] unused on source faces" in warns, (errs, warns)
     rough.image.colorspace_settings.is_data = True
     nt.nodes.remove(nrm)
     ob.data.materials.pop(index=2)
@@ -256,6 +256,22 @@ def test_material_and_texture_delivery_checks():
     ob.data.materials[1] = None
     r = qa.run(objects=["Crate"])
     assert any("empty/missing material slot" in e for e in r["errors"]), r["errors"]
+
+
+def test_unused_material_warning_is_scoped_to_source_faces():
+    ob = fx.plane("Panel")
+    for name in ("Outer", "Lining", "Spare"):
+        ob.data.materials.append(bpy.data.materials.new(name))
+    solidify = ob.modifiers.new("Solidify", "SOLIDIFY")
+    solidify.thickness = 0.1
+    solidify.material_offset = 1
+
+    r = _qa().run(objects=[ob.name], profile="render")
+    mesh = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    assert {p.material_index for p in mesh.polygons} == {0, 1}
+    assert r["pass"] and r["objects"][ob.name]["faces"] > 1, r
+    expected = "Panel: material slot(s) ['Lining', 'Spare'] unused on source faces"
+    assert sum(expected in w for w in r["warnings"]) == 1, r["warnings"]
 
 
 def test_mirrored_object_is_not_inside_out_and_empty_mesh_is_flagged():
