@@ -4,7 +4,7 @@ description: Set up Blender studio lighting, HDRI environments, three-point rigs
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.3"
+  version: "2.1.4"
 ---
 
 # Lighting and look development

@@ -4,7 +4,7 @@ description: Light a Blender sky for dawn, golden hour, sunset or a moonlit nigh
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.3"
+  version: "2.1.4"
 ---
 
 # Sky, atmosphere and weather

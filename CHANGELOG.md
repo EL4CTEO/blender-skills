@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.4] - 2026-12-30
+
+### Installers
+
+- Installing or uninstalling into a skills folder linked to the checkout leaves it unchanged. It used to delete the source skills (#64).
+- A failed PowerShell update keeps the previously installed skill (#68).
+
+### Tools
+
+- `vse_edit` imports numbered frames from a folder in numeric order (#70).
+- `env_report` skips GPU device enumeration when `BAS_SKIP_GPU=1`, which avoids a native crash on some headless machines (#67).
+- The `qa_check` unused material slot warning says it covers source faces only (#66).
+
 ## [2.1.3] - 2026-12-26
 
 ### Runner and installers

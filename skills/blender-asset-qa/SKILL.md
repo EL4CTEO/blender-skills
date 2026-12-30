@@ -4,7 +4,7 @@ description: Inspect a Blender mesh for z-fighting, floating parts, flipped norm
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.3"
+  version: "2.1.4"
 ---
 
 # Mesh and asset review
