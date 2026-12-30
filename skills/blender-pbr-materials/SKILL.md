@@ -4,7 +4,7 @@ description: Build and texture Blender PBR materials. Wire Principled BSDF textu
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.3"
+  version: "2.1.4"
 ---
 
 # Materials and texturing

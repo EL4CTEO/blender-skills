@@ -4,7 +4,7 @@ description: Organize a Blender scene by units, naming conventions, origins and 
 license: MIT
 metadata:
   author: blender-agent-skills
-  version: "2.1.3"
+  version: "2.1.4"
 ---
 
 # Scene setup and handoff
