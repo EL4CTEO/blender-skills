@@ -17,6 +17,8 @@ CASES = [
     ("light a rainy street at blue hour with wet surfaces and lightning", "blender-weather-fx"),
     ("verify UVs and material counts on a re-imported GLB with a triangle budget", "blender-export-pipelines"),
     ("check camera framing and product coverage while reserving copy space", "blender-camera-framing"),
+    ("generate a 3d model of a treasure chest from a text prompt with AI", "blender-ai-generation"),
+    ("turn this reference image into a 3d mesh with meshy", "blender-ai-generation"),
     ("rig my character with rigify and fix the weight painting", "blender-character-rigging"),
     ("bake a normal map from the high poly sculpt onto the low poly", "blender-texture-baking"),
     ("export this skeletal mesh to unreal engine", "blender-export-pipelines"),

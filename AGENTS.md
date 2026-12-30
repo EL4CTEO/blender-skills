@@ -41,6 +41,7 @@ These Agent Skills support Blender 5.2 LTS and 5.3. Prefer 5.3.1 for 5.3 project
 | [`blender-addon-development`](skills/blender-addon-development/SKILL.md) | Build an extension and check registration and teardown |
 | [`blender-pipeline-automation`](skills/blender-pipeline-automation/SKILL.md) | Convert or audit a folder with per-file JSON results |
 | [`blender-asset-qa`](skills/blender-asset-qa/SKILL.md) | Check topology, UVs, weights, missing textures and multi-angle previews |
+| [`blender-ai-generation`](skills/blender-ai-generation/SKILL.md) | Generate a mesh from text or images with Meshy |
 
 ## Working on this repo
 
