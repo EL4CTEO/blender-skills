@@ -224,7 +224,7 @@ def to_windows_path(arg, exe, force_absolute=False):
 
 def convert_rest_paths(rest, exe):
     """Convert known file-path args passed to skill scripts, not names/enums."""
-    if not needs_windows_paths(exe):
+    if not needs_windows_paths(exe) and not os.environ.get("MSYSTEM"):
         return rest
     path_flags = {
         "--save", "--output", "--output-dir", "--out", "--out-dir",
@@ -249,7 +249,7 @@ def convert_rest_paths(rest, exe):
         if arg.startswith("-"):
             flag, equals, value = arg.partition("=")
             if equals and flag in value_flags:
-                arg = flag + equals + convert(flag, value)
+                arg = flag + equals + convert(flag, unmangle(value))
             pending = flag if not equals and flag in value_flags else None
         elif pending:
             arg = convert(pending, arg)
