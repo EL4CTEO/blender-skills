@@ -157,6 +157,13 @@ class RunnerCliTests(unittest.TestCase):
             status = run_in_blender.main()
         return status, [json.loads(s) for s in stdout.getvalue().splitlines()], run
 
+    def test_git_bash_inline_paths_match_separate_arguments(self):
+        with mock.patch.dict(os.environ, MSYSTEM="MINGW64"):
+            _, _, run = self.invoke(["--tool", "qa_check", "--", "--save=/c/work/model.blend",
+                                     "--output=//report.json", "--objects=/c/Cube"])
+        self.assertEqual(run.call_args.args[0][-3:],
+                         ["--save=C:/work/model.blend", "--output=//report.json", "--objects=/c/Cube"])
+
     def test_installed_tools_are_discoverable_without_blender(self):
         status, rows, run = self.invoke(["--list"])
         self.assertEqual(status, 0)
